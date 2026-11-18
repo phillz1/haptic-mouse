@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Friction Pad | Haptic Mouse</title>
+<style>
+*{box-sizing:border-box} body{font:18px system-ui;background:#111925;color:#edf5fa;max-width:60rem;margin:6vh auto;padding:0 5vw}
+#pad{height:40vh;background:linear-gradient(90deg,#9a5129,#245378);display:flex;justify-content:space-between;padding:1rem;border-radius:8px}
+a{color:#9ed9fa} button{font:inherit;padding:.65rem 1.2rem;cursor:pointer} button:active{background:#9ed9fa}
+</style>
+<nav><a href="/">All demos</a></nav>
+<h1>Friction Pad</h1><p id="status">Connecting</p>
+<div id="connection" hidden>
+  <label>ESP32 port <select id="ports"></select></label>
+  <button id="refresh">Refresh ports</button> <button id="connect">Connect</button>
+</div>
+<div id="pad"><b>High drag</b><b>Low drag</b></div>
+<p>Requested <output id="req">0</output>% · Magnet drive <output id="drive">0</output>%</p>
+<button id="clicker" disabled>Click to vibrate</button>
+<p><output id="presses">0</output> presses · <output id="pulses">0</output> pulses acknowledged by ESP32</p>
+<script>
+let duty = 0, count = 0, polling = false;
+const element = id => document.getElementById(id);
+function setDuty(value) { duty = value; element('req').value = value; }
+element('pad').onpointermove = e => {
+  const rect = e.currentTarget.getBoundingClientRect();
+  setDuty(Math.max(0,Math.min(100,Math.round(100*(1-(e.clientX-rect.left)/(rect.width-1))))));
+};
+element('pad').onpointerleave = window.onblur = () => setDuty(0);
+document.onvisibilitychange = () => { if(document.hidden) setDuty(0); };
+async function post(path) {
+  const response = await fetch(path,{method:'POST'});
+  if(!response.ok) throw Error('Connection lost');
+  return response.json();
+}
+async function refreshPorts() {
+  const ports = await post('/ports');
+  element('ports').replaceChildren(...ports.map(port => new Option(port, port)));
+  element('connect').disabled = !ports.length;
+}
+element('refresh').onclick = refreshPorts;
+element('connect').onclick = async () => {
+  try { await post('/connect/' + encodeURIComponent(element('ports').value)); }
+  catch { element('status').textContent = 'Refresh ports and select your ESP32.'; }
+};
+element('clicker').onclick = () => {
+  element('presses').value = ++count;
+  post('/click').catch(() => element('status').textContent = 'Click delivery failed');
+};
+async function poll() {
+  if(polling || document.hidden || !document.hasFocus()) return;
+  polling = true;
+  try {
+    const s = await post('/drive/'+duty);
+    if (s.selectPort && element('connection').hidden) await refreshPorts();
+    element('connection').hidden = !s.selectPort;
+    element('clicker').disabled = !s.ready;
+    element('status').textContent = s.status;
+    element('drive').value = s.drive;
+    element('pulses').value = s.pulses;
+  } catch {
+    element('status').textContent = 'Demo disconnected';
+    element('clicker').disabled = true;
+  } finally { polling = false; }
+}
+setInterval(poll,40); poll();
+</script>
