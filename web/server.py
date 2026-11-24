@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.client import HTTPConnection, HTTPException
 from threading import Lock
+import mimetypes
 import errno
 from pathlib import Path
 from queue import Empty
@@ -16,10 +17,13 @@ from haptic_link import SerialLink
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v2"
+IDENTITY = b"haptic-mouse-browser-v3"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/": PROJECT_DIR / "web/index.html",
+    "/demos/salvage-crane/": PROJECT_DIR / "demos/salvage-crane/index.html",
+    "/demos/salvage-crane/game.js": PROJECT_DIR / "demos/salvage-crane/game.js",
+    "/demos/salvage-crane/style.css": PROJECT_DIR / "demos/salvage-crane/style.css",
     "/demos/friction-pad/": PROJECT_DIR / "demos/friction-pad/index.html",
 }
 
@@ -43,7 +47,7 @@ class Demo(BaseHTTPRequestHandler):
         page = PAGES.get(self.path)
         if page is None:
             return self.send_error(404)
-        self.reply(page.read_bytes(), "text/html; charset=utf-8")
+        self.reply(page.read_bytes(), mimetypes.guess_type(page.name)[0] + "; charset=utf-8")
 
     def do_POST(self):
         if (self.headers.get("Origin") != "http://" + ADDRESS
@@ -111,7 +115,7 @@ def main():
             existing_identity = None
         finally:
             connection.close()
-        if existing_identity == b"haptic-mouse-browser-v1":
+        if existing_identity in (b"haptic-mouse-browser-v1", b"haptic-mouse-browser-v2"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")

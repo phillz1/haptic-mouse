@@ -42,3 +42,14 @@ or heard depending on the mounting.
 - [web](web) serves the demo picker and owns the USB connection.
 - [demos](demos) contains one folder per browser demo.
 - [docs/prototype.md](docs/prototype.md) covers wiring, firmware setup, and the USB protocol.
+
+### Salvage Crane
+
+Open `demos/salvage-crane/index.html` directly for laptop play, or choose
+**Salvage Crane** in the local demo picker to use the ESP32. If needed,
+**Connect mouse** opens the existing port controls on the Friction Pad.
+Pick a profile before starting a shift. Drag ten conveyor pods to the matching
+docks. A delivery earns 100 points, doubled inside the central bullseye.
+The center ramp reaches a provisional 15% magnet duty at the bullseye.
+Fixed requests 15% anywhere inside the matching dock, and Off disables both
+actuators. Each shift repeats the same cargo sequence for comparison.
