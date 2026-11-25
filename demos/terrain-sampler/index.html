@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#132321">
+<title>Terrain Sampler | Haptic Mouse</title>
+<link rel="stylesheet" href="style.css">
+<canvas id="surface" aria-hidden="true"></canvas>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">≋</span><h1>Terrain sampler</h1></div>
+  <div class="tools"><a id="home" href="/">All demos</a><button id="inspect" aria-expanded="false" aria-controls="panel">Feedback</button></div>
+</header>
+<aside id="panel" hidden>
+  <b id="connection">Hardware feedback offline</b>
+  <div>Surface <output id="material">Ice</output></div>
+  <div>Requested drag <output id="drag">0%</output></div>
+  <div>Last pulse <output id="pulse">—</output></div>
+  <a id="connect" hidden href="/demos/friction-pad/">Connect mouse</a>
+</aside>
+<main>
+<section id="ice"><div><h2>Ice</h2><p>Sweep through the frost. Cross your tracks.</p></div></section>
+<section id="gravel"><div><h2>Gravel</h2><p>Push the loose stones into piles.</p></div></section>
+<section id="mud"><div><h2>Mud</h2><p>Cut a furrow. Follow it back before it fills.</p></div></section>
+<section id="wood"><div><h2>Wood</h2><p>Trace the grain, then cut across a knot.</p></div></section>
+<section id="ridges"><div><h2>Ridges</h2><p>Follow a channel. Sweep across the ribs.</p></div></section>
+<section id="jelly"><div><h2>Jelly</h2><p>Stretch the surface. Reverse to let it wobble.</p></div></section>
+</main>
+<footer><span class="hint">Scroll to explore</span><nav aria-label="Explore terrains"></nav></footer>
+<script src="textures.js"></script>
+<script src="terrain.js"></script>
+</html>

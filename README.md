@@ -53,3 +53,14 @@ docks. A delivery earns 100 points, doubled inside the central bullseye.
 The center ramp reaches a provisional 15% magnet duty at the bullseye.
 Fixed requests 15% anywhere inside the matching dock, and Off disables both
 actuators. Each shift repeats the same cargo sequence for comparison.
+
+### Terrain Sampler
+
+Open `demos/terrain-sampler/index.html` for laptop play or launch **Terrain
+Sampler** from the demo picker for USB feedback. Scroll freely between six
+full-screen materials, then move the pointer to disturb the surface. Scroll
+halfway between sections to explore a seam. **Feedback** shows the terrain,
+requested magnet duty, and most recent vibration cue, even without hardware.
+The initial profiles span 0–18% duty. Stones, knots, ribs, and stretched jelly
+can trigger the existing short vibration pulse. Stopping the pointer releases
+the magnet. Tune these provisional levels on the assembled mouse.
