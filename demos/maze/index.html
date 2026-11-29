@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#152023">
+<title>Haptic Maze | Haptic Mouse</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<header>
+  <h1>Haptic Maze</h1>
+  <div class="campaign" aria-label="Campaign"><button id="solo" aria-pressed="true">Solo path</button><button id="coop" aria-pressed="false">Co-op path</button></div>
+  <nav id="rooms" aria-label="Rooms"></nav>
+  <details id="settings"><summary>Settings</summary><div class="popover">
+    <strong id="hardware">Hardware feedback offline</strong>
+    <label>Freeze strength <input id="strength" type="range" min="1" max="100" value="45"> <output id="strengthValue">45%</output></label>
+    <span id="support"></span><a id="connect" href="/demos/friction-pad/" hidden>Connect mouse</a>
+    <p id="record"></p><p id="controls"></p><a href="/" id="home">All demos</a>
+  </div></details>
+</header>
+<div class="field"><canvas id="board" width="1200" height="600" tabindex="0" aria-label="Maze board. Click to steer, Escape to pause, or Tab to switch travelers in co-op."></canvas>
+  <p id="finishTip" role="status" hidden>Guide Sprig to the checkered finish.</p>
+  <output id="countdown" aria-label="Shutter countdown" hidden></output>
+</div>
+<footer>
+  <div class="actions"><button id="play">Start room</button><button id="restart">Restart</button><button id="precision" hidden>Precision replay</button><button id="next" hidden>Next room</button></div>
+  <strong id="active">Sprig</strong><span id="surface"></span><span id="drive"></span><span id="warning"></span><span id="stats"></span><span role="status" id="message"></span>
+  <span id="keys">Esc · pause</span>
+</footer>
+</main>
+<script src="rooms.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="game.js"></script>
+</html>

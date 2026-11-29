@@ -45,7 +45,35 @@ bool HapticMotor::play(uint8_t intensityPercent, uint32_t durationMs) {
   return true;
 }
 
+void HapticMotor::refreshBuzz(uint8_t intensityPercent, uint32_t timeoutMs) {
+  if (intensityPercent == 0) {
+    stopBuzz();
+    return;
+  }
+  if (intensityPercent > 100 || timeoutMs == 0 || timeoutMs > maxPulseMs_) return;
+  if (!buzzPercent_) {
+    if (play(intensityPercent, timeoutMs)) buzzPercent_ = intensityPercent;
+    return;
+  }
+  if (buzzPercent_ != intensityPercent) {
+    const uint8_t drive = (maxDrive_ * intensityPercent + 99U) / 100U;
+    if (!writeRegister(DRV2605_REG_RTPIN, drive)) {
+      ready_ = false;
+      stop();
+      return;
+    }
+    buzzPercent_ = intensityPercent;
+  }
+  startedAt_ = millis();
+  durationMs_ = timeoutMs;
+}
+
+void HapticMotor::stopBuzz() {
+  if (buzzPercent_) stop();
+}
+
 void HapticMotor::stop() {
+  buzzPercent_ = 0;
   if (!active_ && !stopPending_) return;
   lastStopAttemptAt_ = millis();
   stopPending_ = !writeRegister(DRV2605_REG_RTPIN, 0);

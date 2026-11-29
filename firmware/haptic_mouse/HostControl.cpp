@@ -5,6 +5,7 @@
 
 namespace {
 constexpr uint32_t HOST_TIMEOUT_MS = 250;
+constexpr uint32_t FREEZE_MS = 1500;
 constexpr uint32_t CLICK_MS = 70;
 constexpr uint32_t CLICK_GAP_MS = 20;
 }
@@ -43,6 +44,24 @@ void HostControl::handleCommand() {
     serial_.println("HAPTIC_MOUSE 1");
     return;
   }
+  if (strcmp(command_, "CAPS") == 0) {
+    serial_.println("CAPS FREEZE");
+    serial_.println("CAPS BUZZ");
+    return;
+  }
+  if (strncmp(command_, "FREEZE ", 7) == 0) {
+    unsigned duty = 0;
+    if (length_ < 8 || length_ > 10) return;
+    for (size_t i = 7; i < length_; ++i) {
+      if (command_[i] < '0' || command_[i] > '9') return;
+      duty = duty * 10 + (command_[i] - '0');
+    }
+    if (duty == 0 || duty > 100) return;
+    releaseFriction();
+    haptic_.stopBuzz();
+    serial_.println(friction_.start(duty, FREEZE_MS, true) ? "FREEZE OK" : "FREEZE BUSY");
+    return;
+  }
   if (strcmp(command_, "CLICK") == 0) {
     requestClick();
     return;
@@ -52,14 +71,16 @@ void HostControl::handleCommand() {
     serial_.println("STOP OK");
     return;
   }
-  if (length_ < 3 || length_ > 5 || command_[0] != 'F' || command_[1] != ' ') return;
+  if (length_ < 3 || length_ > 5 || (command_[0] != 'F' && command_[0] != 'V') || command_[1] != ' ') return;
 
   unsigned duty = 0;
   for (size_t i = 2; i < length_; ++i) {
     if (command_[i] < '0' || command_[i] > '9') return;
     duty = duty * 10 + (command_[i] - '0');
   }
-  if (duty <= 100) applyFriction(duty);
+  if (duty > 100) return;
+  if (command_[0] == 'F') applyFriction(duty);
+  else if (!clickSpacing_ && !clickQueued_) haptic_.refreshBuzz(duty, HOST_TIMEOUT_MS);
 }
 
 void HostControl::applyFriction(uint8_t duty) {
@@ -92,6 +113,7 @@ void HostControl::releaseFriction() {
 }
 
 void HostControl::requestClick() {
+  haptic_.stopBuzz();
   if (!haptic_.isReady()) {
     serial_.println("V UNAVAILABLE");
   } else if (clickQueued_) {

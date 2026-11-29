@@ -34,7 +34,7 @@ bool FrictionActuator::writeDuty(uint8_t dutyPercent) {
   return false;
 }
 
-bool FrictionActuator::start(uint8_t dutyPercent, uint32_t durationMs) {
+bool FrictionActuator::start(uint8_t dutyPercent, uint32_t durationMs, bool thawAfter) {
   update();
   if (!ready_ || active_ || cooling_ || dutyPercent == 0 || dutyPercent > 100 ||
       durationMs == 0 || durationMs > maxOnMs_) {
@@ -44,6 +44,7 @@ bool FrictionActuator::start(uint8_t dutyPercent, uint32_t durationMs) {
   if (!writeDuty(dutyPercent)) return false;
   startedAt_ = millis();
   durationMs_ = durationMs;
+  thawAfter_ = thawAfter;
   active_ = true;
   return true;
 }
@@ -55,7 +56,7 @@ bool FrictionActuator::setDuty(uint8_t dutyPercent) {
     stop();
     return ready_;
   }
-  if (!active_) return false;
+  if (!active_ || (cooling_ && dutyPercent > 24)) return false;
   if (dutyPercent == dutyPercent_) return true;
   if (writeDuty(dutyPercent)) return true;
 
@@ -65,7 +66,7 @@ bool FrictionActuator::setDuty(uint8_t dutyPercent) {
 
 bool FrictionActuator::refreshLiveDuty(uint8_t dutyPercent, uint32_t timeoutMs) {
   update();
-  if (!ready_ || cooling_ || (active_ && !live_) || dutyPercent == 0 ||
+  if (!ready_ || (cooling_ && !(allowThaw_ && dutyPercent <= 24)) || (active_ && !live_) || dutyPercent == 0 ||
       dutyPercent > 100 || timeoutMs == 0 || timeoutMs > maxOnMs_) {
     return false;
   }
@@ -81,16 +82,24 @@ bool FrictionActuator::refreshLiveDuty(uint8_t dutyPercent, uint32_t timeoutMs) 
 }
 
 void FrictionActuator::stop() {
+  allowThaw_ = thawAfter_ = false;
   if (!active_) return;
   if (ready_) writeDuty(0);
   active_ = false;
-  stoppedAt_ = millis();
-  cooling_ = !live_ && cooldownMs_ > 0;
+  if (!live_) {
+    stoppedAt_ = millis();
+    cooling_ = cooldownMs_ > 0;
+  }
   live_ = false;
 }
 
 void FrictionActuator::update() {
   const uint32_t now = millis();
   if (cooling_ && now - stoppedAt_ >= cooldownMs_) cooling_ = false;
-  if (active_ && now - startedAt_ >= durationMs_) stop();
+  if (active_ && now - startedAt_ >= durationMs_) {
+    const bool completedFreeze = thawAfter_;
+    stop();
+    // Only a naturally completed freeze permits low-duty drag in cooldown.
+    allowThaw_ = completedFreeze;
+  }
 }

@@ -10,7 +10,7 @@ class FrictionActuator {
 
   bool begin();
   // Starts a new interval. Rejects requests during an interval or cooldown.
-  bool start(uint8_t dutyPercent, uint32_t durationMs);
+  bool start(uint8_t dutyPercent, uint32_t durationMs, bool thawAfter = false);
   // Changes an active interval's duty without extending it. Zero stops it.
   bool setDuty(uint8_t dutyPercent);
   // Starts or refreshes a live stream. It stops if another update misses the deadline.
@@ -34,6 +34,8 @@ class FrictionActuator {
   bool active_ = false;
   bool live_ = false;
   bool cooling_ = false;
+  bool thawAfter_ = false;
+  bool allowThaw_ = false;
   uint8_t dutyPercent_ = 0;
   uint32_t startedAt_ = 0;
   uint32_t durationMs_ = 0;

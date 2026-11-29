@@ -17,7 +17,7 @@ from haptic_link import SerialLink
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v4"
+IDENTITY = b"haptic-mouse-browser-v7"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/": PROJECT_DIR / "web/index.html",
@@ -27,6 +27,9 @@ PAGES = {
     "/demos/terrain-sampler/": PROJECT_DIR / "demos/terrain-sampler/index.html",
     **{f"/demos/terrain-sampler/{name}": PROJECT_DIR / "demos/terrain-sampler" / name
        for name in ("style.css", "terrain.js", "textures.js")},
+    "/demos/maze/": PROJECT_DIR / "demos/maze/index.html",
+    **{f"/demos/maze/{name}": PROJECT_DIR / "demos/maze" / name
+       for name in ("style.css", "rooms.js", "engine.js", "render.js", "game.js")},
     "/demos/friction-pad/": PROJECT_DIR / "demos/friction-pad/index.html",
 }
 
@@ -91,7 +94,27 @@ class Demo(BaseHTTPRequestHandler):
                 server.drive = line.split()[1]
             elif event == "notice" or line in ("V BUSY", "V UNAVAILABLE"):
                 server.status = line
-        if self.path == "/click":
+        if self.path == "/maze/status":
+            pass
+        elif self.path in ("/maze/stop", "/maze/zap"):
+            if server.ready:
+                server.link.maze_effect(self.path.split("/")[-1])
+        elif self.path.startswith("/maze/drive/"):
+            levels = self.path[len("/maze/drive/"):].split("/")
+            if len(levels) != 2 or not all(v.isascii() and v.isdigit() and len(v) <= 3 for v in levels):
+                return self.send_error(400)
+            duty, buzz = map(int, levels)
+            if duty > 24 or buzz > 60:
+                return self.send_error(400)
+            if server.ready:
+                server.link.set_duty(duty, buzz)
+        elif self.path.startswith("/maze/freeze/"):
+            value = self.path.removeprefix("/maze/freeze/")
+            if not value.isascii() or not value.isdigit() or len(value) > 3 or not 1 <= int(value) <= 100:
+                return self.send_error(400)
+            if server.ready and server.link.freeze_supported:
+                server.link.maze_effect("freeze", int(value))
+        elif self.path == "/click":
             if server.ready and not server.link.click():
                 server.status = "Click queue full"
         elif self.path.startswith("/drive/") and self.path[7:].isdigit() and len(self.path) <= 10:
@@ -100,6 +123,8 @@ class Demo(BaseHTTPRequestHandler):
         elif not self.path.startswith("/connect/"):
             return self.send_error(404)
         self.reply(json.dumps(dict(selectPort=server.link is None, ready=server.ready, pulses=server.pulses,
+                                   buzz=bool(server.ready and server.link.buzz_supported),
+                                   freeze=bool(server.ready and server.link.freeze_supported),
                                    drive=server.drive, status=server.status)).encode(), "application/json")
 
 
@@ -118,7 +143,7 @@ def main():
             existing_identity = None
         finally:
             connection.close()
-        if existing_identity in (b"haptic-mouse-browser-v1", b"haptic-mouse-browser-v2", b"haptic-mouse-browser-v3"):
+        if existing_identity in (b"haptic-mouse-browser-v1", b"haptic-mouse-browser-v2", b"haptic-mouse-browser-v3", b"haptic-mouse-browser-v4", b"haptic-mouse-browser-v5", b"haptic-mouse-browser-v6"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")

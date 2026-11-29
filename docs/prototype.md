@@ -100,3 +100,23 @@ can also carry events for terrain and grid experiments.
 
 [ESP32 PWM API](https://docs.espressif.com/projects/arduino-esp32/en/latest/api/ledc.html)
 · [DRV2605L datasheet](https://www.ti.com/lit/ds/symlink/drv2605l.pdf)
+
+## Maze feedback
+
+After the existing handshake, the bridge sends `@CAPS`. Firmware with timed
+freeze support replies `CAPS FREEZE`. Earlier versions ignore the query.
+`@FREEZE 1` through `@FREEZE 100` switch from live drag to one board-timed
+1,500 ms hold and reply `FREEZE OK` or `FREEZE BUSY`. Timed holds retain their cooldown. After natural freeze expiry, fresh live
+commands of at most 24% can supply thaw drag during that cooldown. `@STOP` releases an active hold immediately. The maze
+suppresses live-drive updates during the hold. A zap sends `@STOP` and then
+three `@CLICK` commands scheduled at 0, 150, and 300 ms by the serial worker.
+Firmware also advertises `CAPS BUZZ`. The maze refreshes `@V 0` through
+`@V 60` to set continuous ERM intensity. Zero releases the warning, and a
+250 ms firmware timeout releases it if updates stop. The serial bridge clears
+stale input after 150 ms. Click and zap pulses take priority over the warning.
+Pausing, restarting, or swapping pucks cancels pending cues.
+
+With the assembled mouse, verify the chosen lock strength on the steel-backed
+pad, timed release while the host is silent, release on pause or swap, and
+thaw without a cursor jump. Repeat the release check at both ends of the
+calibration range before relying on the physical effect.

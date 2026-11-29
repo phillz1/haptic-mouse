@@ -1,13 +1,14 @@
 """USB serial worker for the haptic mouse demo."""
 
 from queue import Empty, Full, Queue
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 import time
 
 import serial
 
 
 BAUD = 115200
+FREEZE_SECONDS = 1.5
 FRICTION_INTERVAL = 0.04
 INPUT_MAX_AGE = 0.15
 CLICK_INTERVAL = 0.10  # The firmware needs 70 ms per pulse and 20 ms between pulses.
@@ -22,12 +23,17 @@ class SerialLink:
         self._device = device
         self._stop = Event()
         self._clicks = Queue(maxsize=8)
-        self._desired = (0, 0.0)
+        self.buzz_supported = False
+        self.freeze_supported = False
+        self._effect_lock = Lock()
+        self._pending_stop = False
+        self._effect = None
+        self._desired = (0, 0, 0.0)
         self._buffer = bytearray()
         Thread(target=self._run, name="Haptic USB").start()
 
-    def set_duty(self, duty):
-        self._desired = duty, time.monotonic()
+    def set_duty(self, duty, buzz=0):
+        self._desired = duty, buzz, time.monotonic()
 
     def click(self):
         try:
@@ -35,6 +41,20 @@ class SerialLink:
             return True
         except Full:
             return False
+
+    def maze_effect(self, name, duty=0):
+        with self._effect_lock:
+            self._desired = (0, 0, 0.0)
+            if name == "stop":
+                self._pending_stop = True
+                self._effect = None
+                while True:
+                    try:
+                        self._clicks.get_nowait()
+                    except Empty:
+                        break
+            else:
+                self._effect = (name, duty, time.monotonic())
 
     def stop(self):
         self._stop.set()
@@ -71,16 +91,48 @@ class SerialLink:
     def _session(self, port):
         next_friction = 0
         next_click = 0
-        last_duty = 0
+        self._send(port, "CAPS")
+        burst = []
+        hold_until = 0
+        last_duty = last_buzz = 0
         cooling = False
         while not self._stop.is_set():
             for line in self._read(port):
+                if line == "CAPS FREEZE":
+                    self.freeze_supported = True
+                if line == "CAPS BUZZ":
+                    self.buzz_supported = True
                 if line.startswith("F "):
                     cooling = line.endswith(" COOLDOWN")
                 self.events.put(("line", line))
 
             now = time.monotonic()
-            if now >= next_click:
+            with self._effect_lock:
+                stop, effect = self._pending_stop, self._effect
+                self._pending_stop = False
+                self._effect = None
+            if stop:
+                self._send(port, "STOP")
+                burst.clear()
+                hold_until = last_duty = last_buzz = 0
+                cooling = False
+            if effect and now - effect[2] < INPUT_MAX_AGE:
+                name, duty, _ = effect
+                if name == "freeze" and self.freeze_supported:
+                    self._send(port, f"FREEZE {duty}")
+                    hold_until = now + FREEZE_SECONDS
+                    burst.clear()
+                    last_duty = 0
+                elif name == "zap":
+                    self._send(port, "STOP")
+                    burst = [now, now + 0.15, now + 0.30]
+                    hold_until = last_duty = last_buzz = 0
+            if burst and now >= burst[0]:
+                scheduled = burst.pop(0)
+                if now - scheduled < 0.06:
+                    self._send(port, "CLICK")
+                    next_click = now + CLICK_INTERVAL
+            if not burst and now >= next_click:
                 try:
                     clicked_at = self._clicks.get_nowait()
                 except Empty:
@@ -97,10 +149,15 @@ class SerialLink:
 
             if self._stop.is_set():
                 break
-            if now >= next_friction:
-                duty, updated_at = self._desired
+            if now >= next_friction and now >= hold_until:
+                duty, buzz, updated_at = self._desired
                 if now - updated_at >= INPUT_MAX_AGE:
-                    duty = 0
+                    duty = buzz = 0
+                if burst or now < next_click:
+                    buzz = 0
+                if self.buzz_supported and (buzz or last_buzz):
+                    self._send(port, f"V {buzz}")
+                    last_buzz = buzz
                 if duty or last_duty or cooling:
                     try:
                         self._send(port, f"F {duty}")

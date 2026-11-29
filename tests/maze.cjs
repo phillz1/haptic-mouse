@@ -1,0 +1,110 @@
+// Run with node tests/maze.cjs. Every route uses relative movement and swaps.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const dir = path.resolve(__dirname, '../demos/maze');
+const source = ['rooms.js', 'engine.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n');
+const {Maze,rooms}=vm.runInNewContext(source+'\n;({Maze,rooms})');
+
+const routes=[
+  [[40,20],[40,14],[12,14],[12,7],[32,7],[32,3],[44,3]],
+  [[18,13],[18,17],[32,17],[32,13],[43,13],[43,4],[8,4],[8,8],[5,8],[5,20]],
+  [[43,20],[43,11],[37,11],[33,12.3],[28,12.3],[25,9.6],[18.5,9.6],
+    [16.8,12.3],[11.3,12.3],[8,11],[6,11],[6,4],[30,4],[30,6],[44,6]],
+  [[16,20],[16,13],[8,13],[8,5],[24,5],[24,17],[35,17],[35,8],[45,8]],
+  [[6,20.8],[8.7,20.8],[11,20],[11,16],[3.5,16],[3.5,11],[3.1,10.5],[3.5,16],[11,16],[12.7,15.2],[15.1,15.2],[17,16],[17,20],[19.5,20],[24,20.8],[26.4,20.8],[28.5,19.2],[30.9,19.2],[32.6,20.8],[35,20.8],[38,20],[38,14],[35,14],[35,9],[30,9],[30,5],[24,5],[24,11],[7,11],[7,4],[3,4]],
+  [[7,4],'swap',[8,12],[19,12],[19,6],[29,6],[29,16],[40,16],[42,6],[43,18],'swap',
+    [8,12],[19,12],[19,6],[29,6],[29,16],[40,16],[43,9]],
+  [[6,6],'swap',[6,6],[21,6],[21,3.5],[31,3.5],[31,8],[43,8],[43,6],'swap',
+    [6,17],[16,17],[16,20],[28,20],[28,15],[42,15],[42,20]],
+  [[5,3],'swap',[5,21],[5,12],[16,12],[16,19],'swap',
+    [5,12],[16,12],[16,6],[20.7,6],[22.7,6],[23.6,6],[23.6,9.5],[31,9.5],[31,5],[43,5],
+    [44,12],[44,5],'swap',[24,19],[24,15],[33,15],[33,20],[44,20]]
+];
+
+function go(maze,x,y) {
+  for(let i=0;i<800;i++) {
+    const dx=x-maze.puck.x,dy=y-maze.puck.y,dist=Math.hypot(dx,dy);
+    if(maze.done || dist<.04)return;
+    const stride = maze.race ? .40 : .16;
+    maze.move(dx*Math.min(1,stride/dist),dy*Math.min(1,stride/dist));maze.tick(.016);
+  }
+  assert.fail(maze.room.name+' stalled near '+[maze.puck.x,maze.puck.y]+' targeting '+[x,y]);
+}
+assert.equal(rooms[2].timer.seconds,3);
+assert.equal(rooms[4].timer.seconds,1.3);
+for(const [i,route] of routes.entries()){
+  const maze=new Maze(rooms[i]);
+  for(const step of route) if(step==='swap')maze.swap();else go(maze,...step);
+  assert(maze.done,rooms[i].name);
+  assert.equal(maze.zap,null,'The intended path must clear the electric rails');
+}
+// Following the main corridor without taking the branch must stop at gate I.
+const noKey=new Maze(rooms[4]);
+for(const step of [[6,20.8],[8.7,20.8],[11,20],[11,16],[12.7,15.2],
+    [15.1,15.2],[17,16],[17,20],[19.5,20]])go(noKey,...step);
+noKey.move(4,0);
+assert(!noKey.open.has('I') && noKey.puck.x<=20.5);
+// Both late solo routes are viable, including the longer timed frost detour.
+const outer=new Maze(rooms[4]);
+for(const step of routes[4].slice(0,21))go(outer,...step);
+for(const step of [[45,20],[45,17],[45.8,15],[45.8,11],[44.1,9.5],[44.1,5.5],
+    [43,3.8],[40,3.8],[32.8,3.8],[30,4],[30,5],...routes[4].slice(26)])go(outer,...step);
+assert(outer.done && outer.latched.has('T'));
+
+// Approach each electrified finger from inside its lane.
+for(const [x,y,w,h] of rooms[4].liveBarriers) {
+  const m=new Maze(rooms[4]);
+  m.puck.x=x-1.1; m.puck.y=y+h/2;
+  assert(['ice','mud'].includes(m.terrain(m.puck.x,m.puck.y)));
+  assert(m.buzz>0); m.move(1.2,0);
+  assert(m.zap && m.contacts===1);
+}
+
+const wire=new Maze(rooms[3]);
+go(wire,11,20);wire.move(42,-42);
+assert.equal(wire.contacts,1);assert.deepEqual([wire.puck.x,wire.puck.y],[4,20]);
+wire.move(0,-42);assert.equal(wire.contacts,1);
+wire.tick(.36);
+for(const step of routes[3].slice(0,7))go(wire,...step);
+go(wire,35,11);wire.move(.2,0);
+assert.equal(wire.contacts,2);assert.deepEqual([wire.puck.x,wire.puck.y],[35,17]);
+
+const warning=new Maze(rooms[3]);
+assert.equal(warning.buzz,0);
+go(warning,11,20);const central=warning.buzz;
+go(warning,11,19.2);const close=warning.buzz;
+assert(close>central && central>0 && close<60);
+warning.tick(.2);assert.equal(warning.buzz,close);
+go(warning,11,20);assert(warning.buzz<close);
+warning.move(0,-3);assert.equal(warning.buzz,0);
+const thaw=new Maze(rooms[2]);thaw.puck.frozenUntil=1.5;
+thaw.tick(1.5);assert.equal(thaw.drag,9);
+thaw.tick(1);assert.equal(thaw.drag,5);
+thaw.tick(.99);assert.equal(thaw.drag,1);
+thaw.tick(.02);assert.equal(thaw.drag,0);
+const gates=new Maze(rooms[5]);
+go(gates,7,4);gates.swap();go(gates,8,12);go(gates,14.4,12);
+gates.swap();go(gates,4,8);assert(gates.open.has('I'),'Occupied gate stays open');
+
+const vault=new Maze(rooms[7]);
+for(const step of routes[7].slice(0,12)) if(step==='swap')vault.swap();else go(vault,...step);
+assert(vault.race && vault.latched.has('I') && vault.open.has('II'));
+go(vault,22.7,7.28);vault.move(0,.4);
+const frozen=vault.puck;
+assert(frozen.frozenUntil-vault.time>1.49);
+const pos=[frozen.x,frozen.y];vault.move(20,0);vault.swap();vault.tick(1.1);
+assert.deepEqual([frozen.x,frozen.y],pos);assert(vault.time<frozen.frozenUntil);
+vault.tick(.45);assert(vault.time>frozen.frozenUntil);
+const partner=[vault.puck.x,vault.puck.y];vault.tick(4);
+assert.equal(vault.race,null);assert(!vault.open.has('T'));
+assert(vault.latched.has('I') && vault.open.has('II'));
+assert.deepEqual([frozen.x,frozen.y],pos);
+assert.deepEqual([vault.puck.x,vault.puck.y],partner);
+vault.tick(.31);vault.swap();go(vault,22.7,6);assert(vault.race,'Clock rearms after timeout');
+
+const graze=new Maze(rooms[0]);
+graze.move(0,50);graze.move(0,2);assert.equal(graze.contacts,1);
+assert(Math.abs(graze.puck.y-22.5)<.001);graze.move(1,1);assert(graze.puck.x>4.9);
+console.log('All eight routes, both finale routes, wire clearances, long frost, shutter expiry, retries and co-op handoffs passed.');

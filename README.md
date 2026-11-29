@@ -64,3 +64,27 @@ requested magnet duty, and most recent vibration cue, even without hardware.
 The initial profiles span 0–18% duty. Stones, knots, ribs, and stretched jelly
 can trigger the existing short vibration pulse. Stopping the pointer releases
 the magnet. Tune these provisional levels on the assembled mouse.
+
+### Haptic Maze
+
+Open `demos/maze/index.html` directly to play offline, or select **Haptic
+Maze** in the demo picker for hardware feedback. Click the board and move the
+mouse or trackpad to steer. If cursor capture is unavailable, drag on the
+board and lift to reposition. **Esc** pauses. In the three co-op rooms,
+**Tab** parks Sprig or Ember and transfers control to the other traveler. Both
+pucks must reach separate checkered exits. Plates are circles, permanent
+latches are diamonds, and each key shares a color with the locks it opens.
+
+Each of the five solo and three co-op puzzles unlocks its own precision
+replay. Clears, best time, and fewest contacts are saved in the browser.
+Striped electric rails reset the active puck to its checkpoint and request
+three pulses. A frost tile freezes the traveler for 1.5 seconds, followed by two seconds of fading drag (up to 9 additional duty points). For the physical hold, upload the updated sketch and set the duty under
+**Settings** (initially 45%). Older firmware provides ordinary
+drag and vibration while frost remains visible on screen.
+
+Cold Storage, Thaw Line, and Cold Vault have clock pads. Touch a clock to
+start the shutter countdown, then cross the matching clock gate before it closes. Frost
+costs time even while frozen. When time expires the shutter closes. Walk back onto the clock pad to retry.
+Approaching a live rail raises a continuous vibration warning, up to 60%
+of the motor’s configured ceiling. A collision still triggers the stronger three-pulse zap. The earlier, shorter courses' clears unlock replays
+on the redesigned courses; each new layout has its own precision records.
