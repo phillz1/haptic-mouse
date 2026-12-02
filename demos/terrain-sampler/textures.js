@@ -1,8 +1,8 @@
 // Deterministic material detail in CSS-pixel coordinates. Contact tests use the
 // same grain, knots and rib positions as the rasterized surfaces.
 'use strict';
-const surfaceNames = ['Ice', 'Gravel', 'Mud', 'Wood', 'Ridges', 'Jelly'];
-const swatches = ['#a4dee2', '#b8ab93', '#ab7655', '#dc9a5e', '#8aaf90', '#e783ad'];
+const surfaceNames = ['Metal', 'Gravel', 'Mud', 'Wood', 'Ridges', 'Jelly'];
+const swatches = ['#b6bec8', '#b8ab93', '#ab7655', '#dc9a5e', '#8aaf90', '#e783ad'];
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 function hash(x, y) {
   let n = Math.imul(x + 17, 1597334677) ^ Math.imul(y + 59, 3812015801);
@@ -31,20 +31,6 @@ function grainY(x,y,centers) {
 function ribCoordinate(x,y) { return (x + .17*y + 6*Math.sin(y/95))/46; }
 function ribHeight(phase) { return ((1+Math.cos(phase*Math.PI*2))*.5)**3; }
 
-function iceFacet(x,y) {
-  const i=Math.floor(x), j=Math.floor(y);
-  let first=10, second=10, tint=0;
-  for(let cy=j-1;cy<=j+1;cy++) for(let cx=i-1;cx<=i+1;cx++) {
-    const seed=hash(cx,cy);
-    const dx=cx+.1+.8*seed-x, dy=cy+.1+.8*hash(cy+64,cx)-y;
-    const dist=dx*dx+dy*dy;
-    if(dist<first) { second=first; first=dist; tint=seed; }
-    else if(dist<second) second=dist;
-  }
-  const edge=second-first;
-  return tint*.27 + .42*Math.exp(-edge*120) + .16*Math.exp(-edge*14);
-}
-
 function makeTexture(kind,w,h) {
   const tile=document.createElement('canvas');
   // Render once per visible material. Limit backing pixels on large displays.
@@ -54,7 +40,7 @@ function makeTexture(kind,w,h) {
   const pixels=ctx.createImageData(tile.width,tile.height);
   const centers=knots(w,h);
   const colors=[
-    [[11,64,83],[192,240,238]], [[51,48,47],[164,146,120]],
+    [[24,28,34],[196,203,211]], [[51,48,47],[164,146,120]],
     [[48,30,26],[171,116,81]], [[73,34,20],[219,154,90]],
     [[28,59,52],[152,184,151]], [[97,22,69],[251,152,192]]
   ];
@@ -66,9 +52,9 @@ function makeTexture(kind,w,h) {
     let v;
     switch(kind) {
       case 0: {
-        const warp=detail*.033;
-        const cracks=iceFacet(x/155+y/420+warp,y/120+warp);
-        v=.08+.35*cloud+.12*detail+cracks+.12*noise(x/6+y/18,y/54);
+        const grain=noise(x/135,y*.48);
+        const reflection=(x/w+.35*y/h-.64)/.24;
+        v=.22+.27*grain+.1*hash(row,17)+.29*Math.exp(-reflection*reflection);
         break;
       }
       case 1: v=.15+.32*cloud+.27*detail+.37*grit;break;
@@ -101,17 +87,17 @@ function makeTexture(kind,w,h) {
     pixels.data[offset+3]=255;
   }
   ctx.putImageData(pixels,0,0);
-  if (kind===5 || kind===0) {
+  if (kind===5) {
     // Trapped air gives the eye small landmarks to follow as jelly deforms.
     ctx.scale(tile.width/w,tile.height/h);
-    const count=Math.ceil(w*h/(kind===5 ? 3400 : 1200));
+    const count=Math.ceil(w*h/3400);
     for(let i=0;i<count;i++) {
       const x=hash(i,38)*w, y=hash(i,58)*h;
-      const r=(kind===5 ? 8 : 2)*hash(i,78)**3+.55;
+      const r=8*hash(i,78)**3+.55;
       const glass=ctx.createRadialGradient(x-r*.22,y-r*.33,r*.12,x,y,r);
-      glass.addColorStop(0,kind===5 ? '#ffe8ee58' : '#e6ffff65');
+      glass.addColorStop(0,'#ffe8ee58');
       glass.addColorStop(.55,'#ffffff08');
-      glass.addColorStop(.88,kind===5 ? '#53143d50' : '#276a7933');
+      glass.addColorStop(.88,'#53143d50');
       glass.addColorStop(1,'#f7ffff38');
       ctx.fillStyle=glass; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
     }

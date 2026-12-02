@@ -70,7 +70,7 @@ function makeStones() {
       vx:0,vy:0,r,angle:n*6,tone:Math.floor(24+n*40),seed:n,
       contact:false});
   }
-  // A loose larger stone close to the ice edge invites a cross-seam stroke.
+  // A loose larger stone close to the metal edge invites a cross-seam stroke.
   result.push({x:w*.52,y:h+13,r:14,vx:0,vy:0,angle:.7,tone:60,seed:.32,contact:false});
   return result;
 }
@@ -114,7 +114,7 @@ document.documentElement.addEventListener('pointerleave',resetStroke);
 
 function mark(kind,x,y,dx,dy,now) {
   if(marks.length>=1800) marks.shift();
-  marks.push({kind,x,y,dx,dy,born:now,life:kind===2?7000:12000});
+  marks.push({kind,x,y,dx,dy,born:now,life:kind===2?7000:650});
 }
 function scatter(x,y,dx,dy,color,life) {
   if(particles.length>=450) particles.shift();
@@ -174,7 +174,6 @@ function stroke(x,y,dx,dy,now) {
   switch(kind) {
     case 0:
       mark(0,x,y,dx,dy,now);
-      scatter(x,y,dx*(8+Math.random()*8)+(Math.random()-.5)*30,dy*12,'#e9fffa',.45);
       break;
     case 1: drag=clamp(4+hits*2,4,8); break;
     case 2: {
@@ -250,8 +249,8 @@ function drawMarks(now) {
     ctx.globalAlpha=left;
     const ax=m.x-m.dx, ay=m.y-m.dy;
     if(m.kind===0) {
-      line(ax,ay,m.x,m.y,'#568d9e',2.4);
-      line(ax,ay-1,m.x,m.y-1,'#d3efed',1);
+      line(ax,ay,m.x,m.y,'#c8d0da',2.6);
+      line(ax,ay,m.x,m.y,'#f4f7fa',1);
     } else {
       const len=Math.hypot(m.dx,m.dy);
       const nx=-m.dy/len*6*left,ny=m.dx/len*6*left;
