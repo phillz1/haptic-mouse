@@ -61,10 +61,11 @@ Sampler** from the demo picker for USB feedback. Scroll freely between seven
 full-screen materials, then move the pointer to disturb the surface. Scroll
 halfway between sections to explore a seam. **Feedback** shows the terrain,
 requested magnet duty, and most recent vibration cue, even without hardware.
-The first six materials span 0–18% duty. The electric field starts buzzing at 25% before you feel drag, then ramps to 90% vibration.
-It requests up to 85% magnetic duty while moving at the coil center. Stones, knots, ribs, and stretched jelly
-can trigger the existing short vibration pulse. Stopping the pointer releases
-the magnet. Tune these provisional levels on the assembled mouse.
+The first six materials span 0–18% duty and release the magnet when the pointer
+stops. Stones, knots, ribs, and stretched jelly can trigger a short vibration
+pulse. The electric field starts at 25% vibration and 15% magnetic duty at entry.
+It reaches 90% vibration and 40% magnetic duty at the coil center and holds while
+the pointer stays in the field. Tune these provisional levels on the assembled mouse.
 
 ### Haptic Maze
 

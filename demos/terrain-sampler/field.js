@@ -81,7 +81,7 @@ function discharge(c,x,y,ex,ey,time,seed,power) {
 }
 
 function drawElectricity(c,coil,contact,seconds) {
-  const r=coil.radius, strength=contact?.buzzStrength || 0;
+  const r=coil.radius, strength=contact?.strength || 0;
   c.save(); c.translate(coil.x,coil.y); c.globalCompositeOperation='lighter';
   glow(c,0,0,r*(.32+.18*strength),'#685cba5c','#35206300');
   for(let i=0;i<5;i++){

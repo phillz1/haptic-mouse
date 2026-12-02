@@ -242,12 +242,12 @@ function samplePointer(x,screenY,now) {
   if(kind===electricFieldIndex) {
     const localY=y-kind*h;
     const distance=Math.hypot(x-coil.x,localY-coil.y);
-    fieldContact={x,y:localY,
-      dragStrength:fieldStrength(distance,coil.radius),
-      buzzStrength:fieldStrength(distance,coil.buzzRadius)};
+    fieldContact={x,y:localY,strength:fieldStrength(distance,coil.buzzRadius)};
   } else fieldContact=null;
-  const buzzStrength=fieldContact?.buzzStrength || 0;
-  setBuzz(buzzStrength>0 ? Math.round(25+65*buzzStrength) : 0);
+  const strength=fieldContact?.strength || 0;
+  setBuzz(strength>0 ? Math.round(25+65*strength) : 0);
+  // The electric field holds by position, even after the pointer stops.
+  if(fieldContact) setDuty(strength>0 ? 15+25*strength**1.6 : 0);
   if(!previous || previous.scroll!==window.scrollY) {
     previous={x,y,dx:0,dy:0,scroll:window.scrollY}; return;
   }
@@ -259,7 +259,8 @@ function samplePointer(x,screenY,now) {
     drag=stroke(previous.x+dx*i/steps,previous.y+dy*i/steps,dx/steps,dy/steps,now);
   }
   previous={x,y,dx,dy,scroll:window.scrollY};
-  setDuty(fieldContact ? 85*fieldContact.dragStrength**1.6 : drag); lastStroke=now;
+  if(!fieldContact) setDuty(drag);
+  lastStroke=now;
 }
 
 function clearCursor() {
@@ -518,7 +519,7 @@ function draw(now) {
   const dt=clamp((now-lastFrame)/1000,.001,.04);
   lastFrame=now;
   const dotMoving=moveDot(now,dt);
-  if(now-lastStroke>110 && (duty || jellyArmed)) {
+  if(now-lastStroke>110 && (jellyArmed || (duty && !fieldContact))) {
     if(jellyArmed) pulse('Rebound');
     jellyArmed=false; setDuty(0);
   }
