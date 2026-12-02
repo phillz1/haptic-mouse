@@ -1,8 +1,8 @@
 // Deterministic material detail in CSS-pixel coordinates. Contact tests use the
 // same grain, knots and rib positions as the rasterized surfaces.
 'use strict';
-const surfaceNames = ['Metal', 'Gravel', 'Mud', 'Wood', 'Ridges', 'Jelly'];
-const swatches = ['#b6bec8', '#b8ab93', '#ab7655', '#dc9a5e', '#8aaf90', '#e783ad'];
+const surfaceNames = ['Metal', 'Gravel', 'Mud', 'Wood', 'Ridges', 'Jelly', 'Electric field'];
+const swatches = ['#b6bec8', '#b8ab93', '#ab7655', '#dc9a5e', '#8aaf90', '#e783ad', '#a7a1ff'];
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 function hash(x, y) {
   let n = Math.imul(x + 17, 1597334677) ^ Math.imul(y + 59, 3812015801);

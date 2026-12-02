@@ -17,7 +17,7 @@ from haptic_link import SerialLink
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v10"
+IDENTITY = b"haptic-mouse-browser-v12"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/": PROJECT_DIR / "web/index.html",
@@ -26,7 +26,7 @@ PAGES = {
     "/demos/salvage-crane/style.css": PROJECT_DIR / "demos/salvage-crane/style.css",
     "/demos/terrain-sampler/": PROJECT_DIR / "demos/terrain-sampler/index.html",
     **{f"/demos/terrain-sampler/{name}": PROJECT_DIR / "demos/terrain-sampler" / name
-       for name in ("style.css", "terrain.js", "textures.js")},
+       for name in ("style.css", "terrain.js", "textures.js", "field.js")},
     "/demos/maze/": PROJECT_DIR / "demos/maze/index.html",
     **{f"/demos/maze/{name}": PROJECT_DIR / "demos/maze" / name
        for name in ("style.css", "rooms.js", "engine.js", "render.js", "game.js")},
@@ -99,12 +99,13 @@ class Demo(BaseHTTPRequestHandler):
         elif self.path in ("/maze/stop", "/maze/zap"):
             if server.ready:
                 server.link.maze_effect(self.path.split("/")[-1])
-        elif self.path.startswith("/maze/drive/"):
-            levels = self.path[len("/maze/drive/"):].split("/")
+        elif self.path.startswith(("/maze/drive/", "/terrain/drive/")):
+            levels = self.path.split("/")[3:]
             if len(levels) != 2 or not all(v.isascii() and v.isdigit() and len(v) <= 3 for v in levels):
                 return self.send_error(400)
             duty, buzz = map(int, levels)
-            if duty > 24 or buzz > 60:
+            max_duty, max_buzz = (85, 90) if self.path.startswith("/terrain/") else (24, 60)
+            if duty > max_duty or buzz > max_buzz:
                 return self.send_error(400)
             if server.ready:
                 server.link.set_duty(duty, buzz)
@@ -150,7 +151,8 @@ def main():
                                  b"haptic-mouse-browser-v3", b"haptic-mouse-browser-v4",
                                  b"haptic-mouse-browser-v5", b"haptic-mouse-browser-v6",
                                  b"haptic-mouse-browser-v7", b"haptic-mouse-browser-v8",
-                                 b"haptic-mouse-browser-v9"):
+                                 b"haptic-mouse-browser-v9", b"haptic-mouse-browser-v10",
+                                 b"haptic-mouse-browser-v11"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")

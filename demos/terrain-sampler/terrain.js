@@ -23,6 +23,7 @@ const bridge = location.origin === 'http://127.0.0.1:57937';
 let duty = 0, ready = false, lastPulse = -Infinity;
 let cueInFlight = false;
 let hoverY = null;
+let coil, fieldContact = null, buzz = 0;
 let cursorTarget = null, cursorPosition = null;
 let previous = null, lastStroke = -Infinity, jellyArmed = false;
 const panel = byId('panel');
@@ -35,7 +36,7 @@ if (location.protocol === 'file:') byId('home').hidden = true;
 async function poll() {
   if (document.hasFocus() && !document.hidden) {
     try {
-      const response = await fetch('/drive/' + duty, {method:'POST'});
+      const response = await fetch('/terrain/drive/' + duty + '/' + buzz, {method:'POST'});
       if (!response.ok) throw Error('Disconnected');
       ready = (await response.json()).ready;
     } catch { ready = false; }
@@ -92,7 +93,7 @@ function resize() {
   const width=canvas.clientWidth, height=sections[0].getBoundingClientRect().height;
   const ratio=Math.min(devicePixelRatio||1,2);
   if(w===width && h===height && canvas.width===Math.round(width*ratio)) return;
-  w=width; h=height;
+  w=width; h=height; coil=coilGeometry(w,h);
   canvas.width=Math.round(w*ratio); canvas.height=Math.round(canvas.clientHeight*ratio);
   ctx.setTransform(ratio,0,0,ratio,0,0);
   textures=[]; stones=makeStones(); centers=knots(w,h); jelly=makeJelly();
@@ -104,10 +105,11 @@ function resize() {
   resetStroke(); drawSoon();
 }
 function resetStroke() {
+  fieldContact=null; setBuzz(0);
   previous=null; lastStroke=-Infinity; jellyArmed=false; setDuty(0);
   for(const stone of stones || []) stone.contact=false;
 }
-function terrainAt(y) { return clamp(Math.floor(y/h),0,5); }
+function terrainAt(y) { return clamp(Math.floor(y/h),0,sections.length-1); }
 function scrollUpdate() {
   scrollTop=window.scrollY;
   resetStroke();
@@ -120,7 +122,7 @@ window.addEventListener('blur',clearCursor);
 window.addEventListener('pagehide',clearCursor);
 document.addEventListener('visibilitychange',clearCursor);
 document.addEventListener('pointercancel',clearCursor);
-document.addEventListener('pointerup',e=>{ if(e.pointerType==='touch') resetStroke(); });
+document.addEventListener('pointerup',e=>{ if(e.pointerType==='touch' || e.pointerType==='pen') clearCursor(); });
 document.documentElement.addEventListener('pointerleave',()=>{
   if(document.pointerLockElement!==main) clearCursor();
 });
@@ -227,10 +229,25 @@ function stroke(x,y,dx,dy,now) {
   return drag;
 }
 
+function setBuzz(value) {
+  if(buzz===value) return;
+  buzz=value; byId('buzz').value=value+'%';
+}
+
 function samplePointer(x,screenY,now) {
   hoverY=screenY;
   const y=screenY+window.scrollY;
-  byId('material').value=surfaceNames[terrainAt(y)];
+  const kind=terrainAt(y);
+  byId('material').value=surfaceNames[kind];
+  if(kind===electricFieldIndex) {
+    const localY=y-kind*h;
+    const distance=Math.hypot(x-coil.x,localY-coil.y);
+    fieldContact={x,y:localY,
+      dragStrength:fieldStrength(distance,coil.radius),
+      buzzStrength:fieldStrength(distance,coil.buzzRadius)};
+  } else fieldContact=null;
+  const buzzStrength=fieldContact?.buzzStrength || 0;
+  setBuzz(buzzStrength>0 ? Math.round(25+65*buzzStrength) : 0);
   if(!previous || previous.scroll!==window.scrollY) {
     previous={x,y,dx:0,dy:0,scroll:window.scrollY}; return;
   }
@@ -242,7 +259,7 @@ function samplePointer(x,screenY,now) {
     drag=stroke(previous.x+dx*i/steps,previous.y+dy*i/steps,dx/steps,dy/steps,now);
   }
   previous={x,y,dx,dy,scroll:window.scrollY};
-  setDuty(drag); lastStroke=now;
+  setDuty(fieldContact ? 85*fieldContact.dragStrength**1.6 : drag); lastStroke=now;
 }
 
 function clearCursor() {
@@ -512,15 +529,19 @@ function draw(now) {
   if(hoverY===null) byId('material').value=surfaceNames[current];
   ctx.save(); ctx.translate(0,-scrollTop);
   for(let k=first;k<=last;k++) {
-    textures[k] ||= makeTexture(k,w,h);
+    textures[k] ||= k===electricFieldIndex ? makeCoilPlate(w,h,coil) : makeTexture(k,w,h);
     ctx.drawImage(textures[k],0,k*h,w,h+.5);
   }
   const rolling=settleStones(dt);
   drawMarks(now); drawStones(); tickParticles(dt); drawFlexes(now);
   tickJelly(dt);
-  if(last===5 && jelly.awake) drawJelly();
+  if(first<=5 && last>=5 && jelly.awake) drawJelly();
+  if(last===electricFieldIndex) {
+    ctx.translate(0,h*electricFieldIndex);
+    drawElectricity(ctx,coil,fieldContact,now/1000);
+  }
   ctx.restore();
-  if(dotMoving || rolling || marks.length || particles.length || flexes.length || jelly.awake ||
+  if(last===electricFieldIndex || dotMoving || rolling || marks.length || particles.length || flexes.length || jelly.awake ||
       duty || now-lastPulse<180) drawSoon();
 }
 resize();

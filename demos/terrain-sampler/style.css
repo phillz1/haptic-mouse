@@ -223,3 +223,16 @@ output {
     bottom:21%;
   }
 }
+
+#electric-field h2 {
+  font-size:clamp(3rem,7.6vw,7.2rem);
+  color:#e6eaff;
+}
+#electric-field>div {
+  bottom:15%;
+}
+@media(max-width:700px) {
+  nav { max-width:100%; }
+  nav a { padding-inline:3px; text-align:center; }
+  #electric-field>div { bottom:20%; }
+}
