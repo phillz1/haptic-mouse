@@ -25,6 +25,24 @@ main {
   position:relative;
 }
 
+main.dot-active {
+  cursor:none;
+}
+
+#terrain-dot {
+  position:fixed;
+  top:-7px;
+  left:-7px;
+  z-index:1;
+  width:14px;
+  height:14px;
+  border:1px solid #12211e;
+  border-radius:50%;
+  background:#f4ffe7;
+  box-shadow:0 0 0 2px #f4ffe750,0 2px 8px #101d1c90;
+  pointer-events:none;
+}
+
 section {
   height:100vh;
   height:100dvh;
@@ -67,7 +85,7 @@ header {
   border-bottom:1px solid #d2e4df44;
 }
 
-.brand,.tools,nav {
+.brand,.tools,.footer-tools,nav {
   display:flex;
   align-items:center;
   gap:16px;
@@ -117,6 +135,12 @@ footer {
 
 .hint {
   color:#c2cfc6;
+}
+
+#cursor-mode {
+  padding:4px 8px;
+  font-size:.82rem;
+  white-space:nowrap;
 }
 
 nav {

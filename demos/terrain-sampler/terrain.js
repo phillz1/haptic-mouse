@@ -2,6 +2,13 @@
 const byId = id => document.getElementById(id);
 const canvas = byId('surface');
 const ctx = canvas.getContext('2d', {alpha:false});
+const main = document.querySelector('main');
+const header = document.querySelector('header');
+const footer = document.querySelector('footer');
+const dot = byId('terrain-dot');
+const cursorMode = byId('cursor-mode');
+const slowCursorGain = .6;
+const cursorResponse = .023;
 const sections = [...document.querySelectorAll('main section')];
 const nav = document.querySelector('nav');
 for (const [i, section] of sections.entries()) {
@@ -16,6 +23,7 @@ const bridge = location.origin === 'http://127.0.0.1:57937';
 let duty = 0, ready = false, lastPulse = -Infinity;
 let cueInFlight = false;
 let hoverY = null;
+let cursorTarget = null, cursorPosition = null;
 let previous = null, lastStroke = -Infinity, jellyArmed = false;
 const panel = byId('panel');
 byId('inspect').onclick = () => {
@@ -89,6 +97,10 @@ function resize() {
   ctx.setTransform(ratio,0,0,ratio,0,0);
   textures=[]; stones=makeStones(); centers=knots(w,h); jelly=makeJelly();
   marks.length=particles.length=flexes.length=0;
+  if(cursorTarget) {
+    cursorPosition=null;
+    setCursorTarget(cursorTarget.x,cursorTarget.y);
+  }
   resetStroke(); drawSoon();
 }
 function resetStroke() {
@@ -104,12 +116,14 @@ function scrollUpdate() {
 }
 window.addEventListener('scroll',scrollUpdate,{passive:true});
 window.addEventListener('resize',resize);
-window.addEventListener('blur',resetStroke);
-window.addEventListener('pagehide',resetStroke);
-document.addEventListener('visibilitychange',resetStroke);
-document.addEventListener('pointercancel',resetStroke);
+window.addEventListener('blur',clearCursor);
+window.addEventListener('pagehide',clearCursor);
+document.addEventListener('visibilitychange',clearCursor);
+document.addEventListener('pointercancel',clearCursor);
 document.addEventListener('pointerup',e=>{ if(e.pointerType==='touch') resetStroke(); });
-document.documentElement.addEventListener('pointerleave',resetStroke);
+document.documentElement.addEventListener('pointerleave',()=>{
+  if(document.pointerLockElement!==main) clearCursor();
+});
 
 function mark(kind,x,y,dx,dy,now) {
   if(marks.length>=1800) marks.shift();
@@ -213,10 +227,9 @@ function stroke(x,y,dx,dy,now) {
   return drag;
 }
 
-function pointerMove(e) {
-  if(!e.isPrimary || !e.target.closest('main') || document.hidden) {hoverY=null;resetStroke();return;}
-  hoverY=e.clientY;
-  const x=e.clientX, y=e.clientY+window.scrollY, now=performance.now();
+function samplePointer(x,screenY,now) {
+  hoverY=screenY;
+  const y=screenY+window.scrollY;
   byId('material').value=surfaceNames[terrainAt(y)];
   if(!previous || previous.scroll!==window.scrollY) {
     previous={x,y,dx:0,dy:0,scroll:window.scrollY}; return;
@@ -229,9 +242,85 @@ function pointerMove(e) {
     drag=stroke(previous.x+dx*i/steps,previous.y+dy*i/steps,dx/steps,dy/steps,now);
   }
   previous={x,y,dx,dy,scroll:window.scrollY};
-  setDuty(drag); lastStroke=now; drawSoon();
+  setDuty(drag); lastStroke=now;
+}
+
+function clearCursor() {
+  if(hoverY===null && !cursorTarget) return;
+  hoverY=null;
+  cursorTarget=cursorPosition=null;
+  dot.hidden=true;
+  main.classList.remove('dot-active');
+  resetStroke(); drawSoon();
+}
+
+function setCursorTarget(x,y) {
+  const top=header.offsetHeight;
+  const bottom=Math.max(top,canvas.clientHeight-footer.offsetHeight-1);
+  cursorTarget={x:clamp(x,0,w-1),y:clamp(y,top,bottom)};
+  cursorPosition ||= {...cursorTarget};
+  main.classList.add('dot-active');
+  drawSoon();
+}
+
+function moveDot(now,dt) {
+  if(!cursorTarget) return false;
+  const dx=cursorTarget.x-cursorPosition.x, dy=cursorTarget.y-cursorPosition.y;
+  const moving=Math.hypot(dx,dy)>.3;
+  const ease=moving ? 1-Math.exp(-dt/cursorResponse) : 1;
+  cursorPosition.x+=dx*ease;
+  cursorPosition.y+=dy*ease;
+  dot.style.transform=`translate3d(${cursorPosition.x}px,${cursorPosition.y}px,0)`;
+  dot.hidden=false;
+  samplePointer(cursorPosition.x,cursorPosition.y,now);
+  return moving;
+}
+
+function pointerMove(e) {
+  if(!e.isPrimary || document.hidden) return;
+  if(document.pointerLockElement===main) {
+    if(e.pointerType!=='mouse') return;
+    const target=cursorTarget || {x:w/2,y:canvas.clientHeight/2};
+    setCursorTarget(target.x+e.movementX*slowCursorGain,target.y+e.movementY*slowCursorGain);
+  } else if(!main.contains(e.target)) {
+    clearCursor();
+  } else {
+    if(cursorTarget) clearCursor();
+    samplePointer(e.clientX,e.clientY,performance.now()); drawSoon();
+  }
 }
 document.addEventListener('pointermove',pointerMove);
+
+if(main.requestPointerLock && matchMedia('(any-pointer: fine)').matches) {
+  cursorMode.hidden=false;
+  let lockStart = null;
+  function lockCursor(start = null) {
+    lockStart=start;
+    main.requestPointerLock()?.catch(()=>{ lockStart=null; });
+  }
+  cursorMode.onclick=()=>{
+    if(document.pointerLockElement===main) document.exitPointerLock();
+    else lockCursor();
+  };
+  main.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse' && e.button===0 && !document.pointerLockElement) {
+      lockCursor({x:e.clientX,y:e.clientY});
+    }
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && document.pointerLockElement===main) document.exitPointerLock();
+  });
+  document.addEventListener('pointerlockchange',()=>{
+    const locked=document.pointerLockElement===main;
+    cursorMode.textContent=locked ? 'Esc to release' : 'Slow cursor';
+    if(locked) {
+      const start=lockStart || {x:w/2,y:canvas.clientHeight/2};
+      setCursorTarget(start.x,start.y);
+      resetStroke();
+    } else clearCursor();
+    lockStart=null;
+  });
+}
 
 function line(x,y,ex,ey,color,width) {
   ctx.strokeStyle=color; ctx.lineWidth=width;
@@ -411,6 +500,7 @@ function draw(now) {
   frame=0;
   const dt=clamp((now-lastFrame)/1000,.001,.04);
   lastFrame=now;
+  const dotMoving=moveDot(now,dt);
   if(now-lastStroke>110 && (duty || jellyArmed)) {
     if(jellyArmed) pulse('Rebound');
     jellyArmed=false; setDuty(0);
@@ -430,7 +520,7 @@ function draw(now) {
   tickJelly(dt);
   if(last===5 && jelly.awake) drawJelly();
   ctx.restore();
-  if(rolling || marks.length || particles.length || flexes.length || jelly.awake ||
+  if(dotMoving || rolling || marks.length || particles.length || flexes.length || jelly.awake ||
       duty || now-lastPulse<180) drawSoon();
 }
 resize();
