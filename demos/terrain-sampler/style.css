@@ -137,7 +137,7 @@ footer {
   color:#c2cfc6;
 }
 
-#cursor-mode {
+#cursor-mode, #sound {
   padding:4px 8px;
   font-size:.82rem;
   white-space:nowrap;

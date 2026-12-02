@@ -17,7 +17,9 @@
   <div id="gate"><div class="card"><h2 id="heading">Ready for pickup?</h2><p id="summary">Sort ten pods before they roll off the belt.</p><button id="start">Start shift</button></div></div>
 </section>
 <div class="readouts"><span id="progress">0 / 10 sorted</span><strong role="status" id="cue">Ready</strong><span>Requested drag <b id="drive">0%</b></span></div>
-<footer><label>Friction profile <select id="profile"><option value="ramp">Center ramp</option><option value="fixed">Fixed</option><option value="off">Off</option></select></label><button id="restart" hidden>Restart shift</button><a hidden id="connect" href="/demos/friction-pad/">Connect mouse</a></footer>
+<footer><label>Friction profile <select id="profile"><option value="ramp">Center ramp</option><option value="fixed">Fixed</option><option value="off">Off</option></select></label><button id="sound" type="button">Enable sound</button>
+  <button id="restart" hidden>Restart shift</button><a hidden id="connect" href="/demos/friction-pad/">Connect mouse</a></footer>
 </main>
+<script src="../sound.js"></script>
 <script src="game.js"></script>
 </html>

@@ -26,6 +26,9 @@ Use **All demos** to return to the picker. The server keeps the USB connection
 open while you switch pages. Press **Ctrl+C** in the launcher’s Terminal
 window to stop it and release the port.
 
+Interaction sounds play through the browser after a click or keypress. Use the
+sound button to mute them across demos. In Haptic Maze it’s under **Settings**.
+
 Moving off the pad, switching windows, or disconnecting releases the magnet.
 When browser updates stop arriving, the firmware releases it after about
 250 ms. While updates arrive, the magnet follows the cursor's requested duty.

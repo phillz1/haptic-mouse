@@ -1,0 +1,177 @@
+// Short synthesized contacts and one continuously modulated friction/field voice.
+const demoSound = (() => {
+  const button = document.getElementById('sound');
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  let context, master, noise, thunderReverb, voice, releaseTimer, muted = false;
+  const lastCue = new Map();
+  try { muted = localStorage.getItem('haptic-demo-muted') === '1'; } catch {}
+  button.hidden = !Audio;
+
+  function label() {
+    button.textContent = context && !muted ? 'Mute sound' : 'Enable sound';
+  }
+  function unlock() {
+    if (!Audio || muted) return;
+    if (!context) {
+      context = new Audio();
+      master = context.createGain();
+      master.gain.value = .65;
+      master.connect(context.destination);
+      noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random()*2-1;
+    }
+    if (context.state !== 'running') context.resume().catch(() => {});
+    label();
+  }
+  function gesture(event) {
+    if (event.target !== button) unlock();
+  }
+  for (const type of ['pointerdown','pointerup','keydown','click'])
+    document.addEventListener(type, gesture, true);
+  button.onclick = () => {
+    muted = !!context && !muted;
+    try { localStorage.setItem('haptic-demo-muted', muted ? '1' : '0'); } catch {}
+    if (muted) {
+      stop();
+      master.gain.setTargetAtTime(0,context.currentTime,.008);
+    } else {
+      unlock();
+      if (master) master.gain.setTargetAtTime(.65,context.currentTime,.008);
+    }
+    label();
+  };
+  label();
+
+  // Noise voices sweep a band-pass filter. Tonal voices sweep oscillator pitch.
+  function createVoice(type, frequency, resonance, reverb) {
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    gain.connect(master);
+    if (reverb) gain.connect(reverb);
+    let source, pitch;
+    if (type === 'noise') {
+      source = context.createBufferSource();
+      source.buffer = noise;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = resonance;
+      pitch = filter.frequency;
+      source.connect(filter).connect(gain);
+      source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
+    } else {
+      source = context.createOscillator();
+      source.type = type;
+      pitch = source.frequency;
+      source.connect(gain);
+      source.onended = () => { source.disconnect(); gain.disconnect(); };
+    }
+    pitch.value = frequency;
+    source.start();
+    return {source, gain:gain.gain, pitch};
+  }
+
+  function createThunderReverb() {
+    const impulse = context.createBuffer(2, Math.round(context.sampleRate*1.25), context.sampleRate);
+    const preDelay = Math.round(context.sampleRate*.032);
+    for (let channel = 0; channel < impulse.numberOfChannels; channel++) {
+      const samples = impulse.getChannelData(channel);
+      let reflection = 0;
+      for (let i = preDelay; i < samples.length; i++) {
+        reflection = .78*reflection + .22*(Math.random()*2-1);
+        const progress = (i-preDelay)/(samples.length-preDelay);
+        samples[i] = reflection*(1-progress)**3;
+      }
+    }
+    const reverb = context.createConvolver();
+    reverb.buffer = impulse;
+    const wet = context.createGain();
+    wet.gain.value = .62;
+    reverb.connect(wet).connect(master);
+    return reverb;
+  }
+
+  function stop() {
+    clearTimeout(releaseTimer);
+    if (!voice) return;
+    const now = context.currentTime;
+    voice.gain.setTargetAtTime(0,now,.012);
+    voice.source.stop(now+.07);
+    voice = null;
+  }
+  window.addEventListener('blur',stop);
+  window.addEventListener('pagehide',stop);
+  document.addEventListener('visibilitychange',() => { if (document.hidden) stop(); });
+
+  // Waveform, resting pitch, pitch range, level, and filter resonance.
+  const textures = {
+    Metal:['noise',1650,2700,.24,2.8], Gravel:['noise',650,1600,.24,.85],
+    Mud:['noise',105,280,.62,2], Wood:['noise',430,1000,.38,3.6],
+    Jelly:['sine',105,165,.11,1], Field:['sawtooth',48,68,.075,1],
+    Hoist:['triangle',72,190,.09,1]
+  };
+  function motion(name, amount, held=false) {
+    if (!context || muted || document.hidden || !document.hasFocus()) return;
+    const settings = textures[name];
+    if (!settings || amount<=0) { stop(); return; }
+    amount = Math.min(1,amount);
+    const [type,base,span,level,q] = settings;
+    if (voice?.name !== name) {
+      stop();
+      voice = createVoice(type,base,q);
+      voice.name = name;
+    }
+    const now = context.currentTime;
+    voice.pitch.setTargetAtTime(base+span*amount,now,.024);
+    voice.gain.setTargetAtTime(level*(.15+.85*amount),now,.015);
+    clearTimeout(releaseTimer);
+    if (!held) releaseTimer = setTimeout(stop,65);
+  }
+
+  // Each layer specifies waveform, initial and final pitch, seconds, level, and optional delay.
+  const impacts = {
+    Stone:[['noise',2800,740,.07,.38],['triangle',300,125,.055,.15]],
+    Knot:[['sine',320,150,.085,.24],['noise',950,520,.035,.15]],
+    Rib:[['triangle',420,145,.045,.15],['noise',2400,900,.023,.12]],
+    Rebound:[['sine',115,285,.14,.17],['sine',285,155,.11,.09,.12]],
+    Lightning:[['noise',4700,900,.055,.43],['sawtooth',510,105,.075,.075],['noise',1900,330,.12,.23,.035]],
+    LightningStrike:[['noise',7100,940,.07,.62],['noise',1500,210,.25,.42,.022],
+      ['triangle',146,44,.45,.16,.037],['noise',390,80,.76,.52,.065],['noise',280,65,.52,.27,.18]],
+    grab:[['noise',3200,900,.06,.26],['triangle',410,180,.085,.17]],
+    align:[['sine',650,840,.085,.1]],
+    dock:[['noise',950,220,.10,.26],['sine',370,550,.14,.13,.025]],
+    bullseye:[['triangle',270,160,.075,.16],['sine',520,520,.12,.12],['sine',780,780,.18,.12,.085]],
+    miss:[['noise',650,180,.17,.32],['triangle',145,65,.17,.13]],
+    gateOpened:[['noise',460,1300,.13,.23],['triangle',180,330,.12,.08]],
+    gateClosed:[['noise',740,220,.095,.26],['sine',140,70,.10,.12]],
+    checkpoint:[['sine',680,830,.11,.14]],
+    wall:[['noise',870,320,.055,.19],['sine',175,75,.085,.20]],
+    zap:[['sawtooth',410,55,.17,.12],['noise',3300,450,.20,.31]],
+    freeze:[['sine',1840,1630,.19,.09],['triangle',980,820,.24,.07,.03]],
+    countdown:[['triangle',420,760,.12,.13]],
+    shutterCleared:[['noise',1300,360,.09,.22],['sine',600,810,.15,.12]],
+    timeout:[['triangle',260,115,.17,.14]],
+    finish:[['sine',490,490,.12,.14],['sine',620,620,.14,.13,.08],['sine',740,740,.23,.14,.16]],
+    stop:[['sine',330,450,.07,.10]]
+  };
+  function cue(name) {
+    if (!context || muted || document.hidden || !document.hasFocus() || !impacts[name]) return;
+    const now = context.currentTime;
+    if (now-(lastCue.get(name) ?? -1)<.034) return;
+    lastCue.set(name,now);
+    const reverb = name === 'LightningStrike' ? (thunderReverb ||= createThunderReverb()) : null;
+    const onset = reverb ? context.currentTime : now;
+    for (const [type,start,end,duration,level,delay=0] of impacts[name]) {
+      const hit = createVoice(type,start,1,reverb);
+      const at = onset+delay;
+      hit.pitch.setValueAtTime(start,at);
+      hit.pitch.exponentialRampToValueAtTime(end,at+duration);
+      hit.gain.setValueAtTime(0,at);
+      hit.gain.linearRampToValueAtTime(level,at+.004);
+      hit.gain.exponentialRampToValueAtTime(.0001,at+duration);
+      hit.source.stop(at+duration+.005);
+    }
+  }
+  return {cue,motion,stop};
+})();

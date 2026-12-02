@@ -65,6 +65,7 @@ function send(path) {
   return transport;
 }
 function stopOutput() {
+  demoSound.stop();
   epoch++;
   if (ready) send('/maze/stop');
 }
@@ -125,6 +126,7 @@ function loadRoom(index, timed = false) {
   refresh();
 }
 function cue(kind) {
+  if (phase === 'playing') demoSound.cue(kind);
   if (kind === 'stop') {
     stopOutput();
     message(TRAVELERS[maze.active] + ' selected');
@@ -292,7 +294,9 @@ function refresh() {
   el('surface').textContent = label;
   el('drive').textContent =
       (phase === 'playing' && age < 0 ? el('strength').value : maze.drag) + '% requested';
-  el('warning').textContent = phase === 'playing' && maze.buzz ? 'Field buzz ' + maze.buzz + '%' : '';
+  const fieldBuzz = phase === 'playing' ? maze.buzz : 0;
+  demoSound.motion('Field', fieldBuzz / 60, true);
+  el('warning').textContent = fieldBuzz ? 'Field buzz ' + fieldBuzz + '%' : '';
   el('active').textContent = TRAVELERS[maze.active];
   el('active').classList.toggle('ember', maze.active === 1);
   el('countdown').hidden = !maze.race;

@@ -80,7 +80,7 @@ function discharge(c,x,y,ex,ey,time,seed,power) {
   c.globalAlpha=1;
 }
 
-function drawElectricity(c,coil,contact,seconds) {
+function drawElectricity(c,coil,contact,seconds,flash,largeDischarge) {
   const r=coil.radius, strength=contact?.strength || 0;
   c.save(); c.translate(coil.x,coil.y); c.globalCompositeOperation='lighter';
   glow(c,0,0,r*(.32+.18*strength),'#685cba5c','#35206300');
@@ -93,6 +93,12 @@ function drawElectricity(c,coil,contact,seconds) {
   if(strength>0){
     const x=contact.x-coil.x,y=contact.y-coil.y;
     const angle=Math.atan2(y,x), halo=9+strength*18;
+    if(flash>0){
+      const spread=largeDischarge ? 1.7 : 1.2;
+      const brightness=largeDischarge ? .26 : .18;
+      glow(c,x*.45,y*.45,r*spread,'rgba(120,150,245,'+flash*brightness+')','#384eb600');
+      discharge(c,r*.12*Math.cos(angle+.6),r*.12*Math.sin(angle+.6),x,y,seconds,82,flash);
+    }
     discharge(c,r*.09*Math.cos(angle),r*.09*Math.sin(angle),x,y,seconds,47,strength);
     glow(c,x,y,halo*1.8,'rgba(105,135,255,'+strength*.65+')','#605aff00');
     c.strokeStyle='rgba(179,219,255,'+strength*.85+')'; c.lineWidth=1.3;

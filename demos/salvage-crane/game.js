@@ -87,6 +87,7 @@ function grab(event, pod) {
   yard.setPointerCapture(event.pointerId);
   pod.el.classList.add('held');
   byId('cue').textContent = pod.kind ? 'Carry to Dock B' : 'Carry to Dock A';
+  demoSound.cue('grab');
   move(event);
 }
 
@@ -96,6 +97,9 @@ function move(event) {
   const x = event.clientX + held.dx;
   const y = event.clientY + held.dy;
   const {pod} = held;
+  const travel = Math.hypot(x-rect.left-yard.clientLeft-pod.x*yard.clientWidth,
+    y-rect.top-yard.clientTop-pod.y*yard.clientHeight);
+  if (travel > .3) demoSound.motion('Hoist',travel/22);
   place(pod, (x - rect.left - yard.clientLeft) / yard.clientWidth,
     (y - rect.top - yard.clientTop) / yard.clientHeight);
   const dock = docks[pod.kind];
@@ -104,6 +108,7 @@ function move(event) {
   const distance = Math.hypot(x - target.left - radius, y - target.top - radius) / radius;
   const inside = distance <= 1;
   if (held.inside && !inside) overshoots++;
+  if (!held.inside && inside) demoSound.cue('align');
   held.inside = inside;
   held.precise = distance <= 0.25;
   const profile = byId('profile').value;
@@ -119,6 +124,7 @@ function release() {
   if (!held) return;
   const {pointer, pod} = held;
   held = null;
+  demoSound.stop();
   pod.el.classList.remove('held');
   if (yard.hasPointerCapture(pointer)) yard.releasePointerCapture(pointer);
   clearField();
@@ -139,6 +145,7 @@ function pulse() {
 }
 
 function finishPod(pod, points, message) {
+  demoSound.cue(points === 200 ? 'bullseye' : points ? 'dock' : 'miss');
   pods.delete(pod);
   pod.el.remove();
   resolved++;

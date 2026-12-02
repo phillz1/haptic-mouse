@@ -170,11 +170,14 @@ class Maze {
       if ((pressed && room.latchTogether?.includes(id)) ||
           room.latches?.some(s => s[2] === id && this.pucks.some(p => near(p, s))))
         this.latched.add(id);
+      const wasOpen = this.open.has(id);
       const timed = this.race && id === room.timer.gate;
       if (timed || pressed || this.latched.has(id))
         this.open.add(id);
       else if (!(room.gates.some(g => g[4] === id && this.pucks.some(p => overlap(p, g)))))
         this.open.delete(id);
+      if (wasOpen !== this.open.has(id) && id !== room.timer?.gate)
+        this.cue(wasOpen ? 'gateClosed' : 'gateOpened');
     }
   }
   slide(dx, dy) {
@@ -279,7 +282,10 @@ class Maze {
       }
       p.onFrost = next === 'frost';
       for (const pad of this.room.checkpoints || [])
-        if (near(p, pad)) p.checkpoint = pad;
+        if (near(p, pad) && p.checkpoint !== pad) {
+          p.checkpoint = pad;
+          this.cue('checkpoint');
+        }
       this.updateRace();
       this.updateGates();
       if (this.room.exits.every(s => this.pucks.some(q => near(q, s)))) {

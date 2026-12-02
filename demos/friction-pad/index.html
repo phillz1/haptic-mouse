@@ -14,8 +14,10 @@ a{color:#9ed9fa} button{font:inherit;padding:.65rem 1.2rem;cursor:pointer} butto
 </div>
 <div id="pad"><b>High drag</b><b>Low drag</b></div>
 <p>Requested <output id="req">0</output>% · Magnet drive <output id="drive">0</output>%</p>
-<button id="clicker" disabled>Click to vibrate</button>
+<button id="sound" type="button">Enable sound</button>
+  <button id="clicker" disabled>Click to vibrate</button>
 <p><output id="presses">0</output> presses · <output id="pulses">0</output> pulses acknowledged by ESP32</p>
+<script src="../sound.js"></script>
 <script>
 let duty = 0, count = 0, polling = false;
 const element = id => document.getElementById(id);
@@ -23,8 +25,9 @@ function setDuty(value) { duty = value; element('req').value = value; }
 element('pad').onpointermove = e => {
   const rect = e.currentTarget.getBoundingClientRect();
   setDuty(Math.max(0,Math.min(100,Math.round(100*(1-(e.clientX-rect.left)/(rect.width-1))))));
+  if (e.movementX || e.movementY) demoSound.motion('Metal',.18+.82*duty/100);
 };
-element('pad').onpointerleave = window.onblur = () => setDuty(0);
+element('pad').onpointerleave = window.onblur = () => { setDuty(0); demoSound.stop(); };
 document.onvisibilitychange = () => { if(document.hidden) setDuty(0); };
 async function post(path) {
   const response = await fetch(path,{method:'POST'});
@@ -42,6 +45,7 @@ element('connect').onclick = async () => {
   catch { element('status').textContent = 'Refresh ports and select your ESP32.'; }
 };
 element('clicker').onclick = () => {
+  demoSound.cue('Rib');
   element('presses').value = ++count;
   post('/click').catch(() => element('status').textContent = 'Click delivery failed');
 };

@@ -7,7 +7,7 @@ const header = document.querySelector('header');
 const footer = document.querySelector('footer');
 const dot = byId('terrain-dot');
 const cursorMode = byId('cursor-mode');
-const slowCursorGain = .6;
+const slowCursorGain = .3;
 const cursorResponse = .023;
 const sections = [...document.querySelectorAll('main section')];
 const nav = document.querySelector('nav');
@@ -24,6 +24,13 @@ let duty = 0, ready = false, lastPulse = -Infinity;
 let cueInFlight = false;
 let hoverY = null;
 let coil, fieldContact = null, buzz = 0;
+let nextCrack = Infinity, secondCrack = Infinity, nextStrike = Infinity;
+let lastDischarge = -Infinity, largeDischarge = false;
+
+function resetDischarges() {
+  nextCrack=secondCrack=nextStrike=Infinity;
+  lastDischarge=-Infinity;
+}
 let cursorTarget = null, cursorPosition = null;
 let previous = null, lastStroke = -Infinity, jellyArmed = false;
 const panel = byId('panel');
@@ -52,6 +59,7 @@ function setDuty(value) {
   byId('drag').value = duty + '%';
 }
 function pulse(label) {
+  demoSound.cue(label);
   lastPulse = performance.now();
   byId('pulse').value = label;
   byId('pulse').classList.add('flash');
@@ -105,7 +113,9 @@ function resize() {
   resetStroke(); drawSoon();
 }
 function resetStroke() {
+  demoSound.stop();
   fieldContact=null; setBuzz(0);
+  resetDischarges();
   previous=null; lastStroke=-Infinity; jellyArmed=false; setDuty(0);
   for(const stone of stones || []) stone.contact=false;
 }
@@ -245,8 +255,15 @@ function samplePointer(x,screenY,now) {
     fieldContact={x,y:localY,strength:fieldStrength(distance,coil.buzzRadius)};
   } else fieldContact=null;
   const strength=fieldContact?.strength || 0;
+  if(strength>0) {
+    if(nextCrack===Infinity) {
+      nextCrack=now+2500+Math.random()*3000;
+      nextStrike=now+10000+Math.random()*10000;
+    }
+  } else resetDischarges();
   setBuzz(strength>0 ? Math.round(25+65*strength) : 0);
   // The electric field holds by position, even after the pointer stops.
+  if(fieldContact) demoSound.motion('Field',strength,true);
   if(fieldContact) setDuty(strength>0 ? 15+25*strength**1.6 : 0);
   if(!previous || previous.scroll!==window.scrollY) {
     previous={x,y,dx:0,dy:0,scroll:window.scrollY}; return;
@@ -259,7 +276,11 @@ function samplePointer(x,screenY,now) {
     drag=stroke(previous.x+dx*i/steps,previous.y+dy*i/steps,dx/steps,dy/steps,now);
   }
   previous={x,y,dx,dy,scroll:window.scrollY};
-  if(!fieldContact) setDuty(drag);
+  if(!fieldContact) {
+    setDuty(drag);
+    const speed=len/Math.max(8,Math.min(50,now-lastStroke));
+    demoSound.motion(surfaceNames[kind],Math.min(1,speed*.65)*(.65+Math.min(1,drag/15)*.35));
+  }
   lastStroke=now;
 }
 
@@ -514,6 +535,27 @@ function drawFlexes(now) {
   }
 }
 
+function updateDischarges(now) {
+  if(document.hidden || !document.hasFocus()) return;
+  if(now>=nextStrike) {
+    demoSound.cue('LightningStrike');
+    lastDischarge=now;
+    largeDischarge=true;
+    nextStrike=now+10000+Math.random()*10000;
+    nextCrack=Math.max(nextCrack,now+500);
+    secondCrack=Infinity;
+  } else if(now>=nextCrack || now>=secondCrack) {
+    demoSound.cue('Lightning');
+    lastDischarge=now;
+    largeDischarge=false;
+    if(now>=secondCrack) secondCrack=Infinity;
+    if(now>=nextCrack) {
+      nextCrack=now+2500+Math.random()*3000;
+      if(Math.random()<.22) secondCrack=now+85;
+    }
+  }
+}
+
 function draw(now) {
   frame=0;
   const dt=clamp((now-lastFrame)/1000,.001,.04);
@@ -538,8 +580,11 @@ function draw(now) {
   tickJelly(dt);
   if(first<=5 && last>=5 && jelly.awake) drawJelly();
   if(last===electricFieldIndex) {
+    updateDischarges(now);
     ctx.translate(0,h*electricFieldIndex);
-    drawElectricity(ctx,coil,fieldContact,now/1000);
+    const fade=largeDischarge ? 300 : 180;
+    const flash=Math.max(0,1-(now-lastDischarge)/fade)**2;
+    drawElectricity(ctx,coil,fieldContact,now/1000,flash,largeDischarge);
   }
   ctx.restore();
   if(last===electricFieldIndex || dotMoving || rolling || marks.length || particles.length || flexes.length || jelly.awake ||

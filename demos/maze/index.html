@@ -11,7 +11,8 @@
   <div class="campaign" aria-label="Campaign"><button id="solo" aria-pressed="true">Solo path</button><button id="coop" aria-pressed="false">Co-op path</button></div>
   <nav id="rooms" aria-label="Rooms"></nav>
   <details id="settings"><summary>Settings</summary><div class="popover">
-    <strong id="hardware">Hardware feedback offline</strong>
+    <button id="sound" type="button">Enable sound</button>
+  <strong id="hardware">Hardware feedback offline</strong>
     <label>Freeze strength <input id="strength" type="range" min="1" max="100" value="45"> <output id="strengthValue">45%</output></label>
     <span id="support"></span><a id="connect" href="/demos/friction-pad/" hidden>Connect mouse</a>
     <p id="record"></p><p id="controls"></p><a href="/" id="home">All demos</a>
@@ -27,5 +28,6 @@
   <span id="keys">Esc · pause</span>
 </footer>
 </main>
+<script src="../sound.js"></script>
 <script src="rooms.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="game.js"></script>
 </html>

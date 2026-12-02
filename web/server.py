@@ -17,9 +17,10 @@ from haptic_link import SerialLink
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v12"
+IDENTITY = b"haptic-mouse-browser-v13"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
+    "/demos/sound.js": PROJECT_DIR / "demos/sound.js",
     "/": PROJECT_DIR / "web/index.html",
     "/demos/salvage-crane/": PROJECT_DIR / "demos/salvage-crane/index.html",
     "/demos/salvage-crane/game.js": PROJECT_DIR / "demos/salvage-crane/game.js",
@@ -152,7 +153,7 @@ def main():
                                  b"haptic-mouse-browser-v5", b"haptic-mouse-browser-v6",
                                  b"haptic-mouse-browser-v7", b"haptic-mouse-browser-v8",
                                  b"haptic-mouse-browser-v9", b"haptic-mouse-browser-v10",
-                                 b"haptic-mouse-browser-v11"):
+                                 b"haptic-mouse-browser-v11", b"haptic-mouse-browser-v12"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")
