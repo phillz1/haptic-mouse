@@ -5,26 +5,39 @@ The Arduino sketch controls a 49 N electromagnet through a STEMMA MOSFET
 and an ERM vibration motor through a DRV2605L. Browser demos translate cursor
 events into commands for both actuators.
 
-## Run the browser demos
+## Run the demos without hardware
+
+The launcher and server run in simulation mode by default. From this folder, run
+`python3 web/server.py` or double-click **Launch Demo.command**, then open the
+demo picker at <http://127.0.0.1:57937/>. Simulation does not need `pyserial` or
+an ESP32: requested magnet drive and vibration taps are reflected in each demo's
+on-screen readouts. Add a folder under `demos/` with an `index.html` to have it
+appear automatically in the picker.
+
+The eight studies include **Friction Field**, **Sticky Targets**, **Terrain
+Explorer**, **Treasure Map**, **Material Sampler**, **Pinball Launcher** (pull,
+charge, release, and hit bumpers), **Haptic Memory** (repeat force and vibration
+sequences), and **Tug of War** (sweep against an opposing pull).
+
+## Run the demos with hardware
 
 1. If you need to upload the sketch, open `firmware/haptic_mouse/haptic_mouse.ino`
    in Arduino IDE and follow the [ESP32 setup](docs/prototype.md#try-it-on-the-esp32-s3).
    Close Arduino Serial Monitor before connecting the browser demo.
-2. Double-click **Launch Demo.command** or run `python3 web/server.py` with `pyserial`
-   installed (`python3 -m pip install pyserial`). The launcher opens the
-   [demo picker](http://127.0.0.1:57937/). Choose **Friction Pad**.
+2. Install `pyserial` (`python3 -m pip install pyserial`) and run
+   `python3 web/server.py --hardware`. The server opens the
+   [demo picker](http://127.0.0.1:57937/).
 3. The demo connects automatically when it finds one USB modem. Otherwise,
    plug in the ESP32, choose **Refresh ports**, select its port, and click
    **Connect** in the browser. Keep the magnet on its separate 5 V supply.
-4. Move over the colored pad. Its left edge requests 100% PWM and its right
-   edge requests 0%. The board's reported state appears beside the request.
-   Press **Click to vibrate** for a 70 ms pulse. The click count increments
-   as soon as the button receives a press. A quick second click queues one
-   pulse with a short gap so the cues can be felt separately.
+4. Open a demo. The Friction Field maps its left edge to 100% PWM and its right
+   edge to 0%; the other demos map their regions or proximity to drive levels.
+   The board's reported state appears beside the request. Click cues are sent
+   as short vibration pulses; repeated clicks queue with a short gap.
 
 Use **All demos** to return to the picker. The server keeps the USB connection
-open while you switch pages. Press **Ctrl+C** in the launcher’s Terminal
-window to stop it and release the port.
+open while you switch pages. Press **Ctrl+C** in the server’s Terminal window
+to stop it and release the port.
 
 Moving off the pad, switching windows, or disconnecting releases the magnet.
 When browser updates stop arriving, the firmware releases it after about

@@ -5,23 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Haptic Mouse Demos</title>
     <style>
-      body {
-        background: #111925;
-        color: #edf5fa;
-        font: 18px system-ui;
-        max-width: 42rem;
-        margin: 8vh auto;
-        padding: 0 5vw;
-      }
-      a { color: #9ed9fa; }
+      *{box-sizing:border-box}body{background:#101821;color:#eef4ed;font:16px/1.5 system-ui;margin:0;padding:7vh max(5vw,24px)}main{max-width:1000px;margin:auto}.eyebrow{color:#91b6a2;text-transform:uppercase;letter-spacing:.15em;font-size:.75rem}h1{font-size:clamp(2.4rem,7vw,5rem);line-height:1;margin:.35em 0}p{color:#b7c5bf;max-width:58ch}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:3rem}.card{color:inherit;text-decoration:none;border:1px solid #394941;border-radius:18px;padding:24px;min-height:230px;background:linear-gradient(145deg,#1c2a26,#151e24);transition:transform .2s,border-color .2s}.card:hover{transform:translateY(-4px);border-color:#c5e06a}.num{color:#c5e06a;font-size:.8rem}.card h2{margin:3rem 0 .4rem}.card p{margin:0;font-size:.94rem}
     </style>
   </head>
   <body>
     <main>
-      <h1>Haptic Mouse Demos</h1>
-      <ul>
-        <li><a href="/demos/friction-pad/">Friction Pad</a></li>
-      </ul>
+      <div class="eyebrow">Haptic mouse · interactive studies</div>
+      <h1>Feel the interface.</h1>
+      <p>Explore how cursor position can shape resistance and vibration. Run in simulation today, then connect the ESP32 to feel the same interactions physically.</p>
+      <section class="cards">
+        <a class="card" href="/demos/friction-pad/"><span class="num">01 · CONTINUOUS FORCE</span><h2>Friction field</h2><p>Move across a smooth drag gradient and find the point where motion feels free.</p></a>
+        <a class="card" href="/demos/sticky-target/"><span class="num">02 · MAGNETIC SNAPPING</span><h2>Sticky targets</h2><p>Feel targets catch the cursor, then release it toward the next destination.</p></a>
+        <a class="card" href="/demos/terrain/"><span class="num">03 · DIGITAL TOPOGRAPHY</span><h2>Terrain explorer</h2><p>Traverse a contour map where elevation changes resistance and ridges tap back.</p></a>
+        <a class="card" href="/demos/treasure-map/"><span class="num">04 · PROXIMITY SEARCH</span><h2>Treasure map</h2><p>Follow a hidden signal that grows stronger as you close in on buried treasure.</p></a>
+        <a class="card" href="/demos/material-sampler/"><span class="num">05 · SURFACE STUDY</span><h2>Material sampler</h2><p>Compare glass, velvet, leather, and gravel through changing drag and texture cues.</p></a>
+        <a class="card" href="/demos/pinball-launcher/"><span class="num">06 · PULL AND RELEASE</span><h2>Pinball launcher</h2><p>Load a spring against rising resistance, launch the ball, and feel bumper hits.</p></a>
+        <a class="card" href="/demos/haptic-memory/"><span class="num">07 · RECALL CHALLENGE</span><h2>Haptic memory</h2><p>Repeat growing sequences of resistance levels and vibration cues.</p></a>
+        <a class="card" href="/demos/tug-of-war/"><span class="num">08 · FORCE DUEL</span><h2>Tug of war</h2><p>Haul against an opponent with leftward strokes while tension builds.</p></a>
+      </section>
     </main>
   </body>
 </html>

@@ -6,11 +6,11 @@ import errno
 from pathlib import Path
 from queue import Empty
 import json
+import argparse
 import webbrowser
+import time
 from urllib.parse import unquote
 
-from serial.tools import list_ports
-from haptic_link import SerialLink
 
 
 PORT = 57937
@@ -22,6 +22,13 @@ PAGES = {
     "/": PROJECT_DIR / "web/index.html",
     "/demos/friction-pad/": PROJECT_DIR / "demos/friction-pad/index.html",
 }
+
+
+def available_pages():
+    pages = dict(PAGES)
+    for page in (PROJECT_DIR / "demos").glob("*/index.html"):
+        pages[f"/demos/{page.parent.name}/"] = page
+    return pages
 
 
 class Demo(BaseHTTPRequestHandler):
@@ -40,7 +47,7 @@ class Demo(BaseHTTPRequestHandler):
             return self.send_error(404)
         if self.path == "/identity":
             return self.reply(IDENTITY, "text/plain")
-        page = PAGES.get(self.path)
+        page = available_pages().get(self.path)
         if page is None:
             return self.send_error(404)
         self.reply(page.read_bytes(), "text/html; charset=utf-8")
@@ -55,14 +62,17 @@ class Demo(BaseHTTPRequestHandler):
     def handle_control(self):
         server = self.server
         if self.path == "/ports":
-            ports = sorted(p.device for p in list_ports.comports())
+            ports = [] if server.simulate else sorted(p.device for p in serial_ports())
             return self.reply(json.dumps(ports).encode(), "application/json")
-        if self.path.startswith("/connect/") and server.link is None:
+        if self.path.startswith("/connect/") and server.link is None and not server.simulate:
             device = unquote(self.path[len("/connect/"):])
-            if device not in [p.device for p in list_ports.comports()]:
+            if device not in [p.device for p in serial_ports()]:
                 return self.send_error(400)
-            server.link = SerialLink(device)
+            server.link = serial_link()(device)
             server.status = "Connecting"
+        if server.simulate:
+            self.handle_simulation()
+            return
         for _ in range(128):
             if server.link is None:
                 break
@@ -95,8 +105,39 @@ class Demo(BaseHTTPRequestHandler):
         self.reply(json.dumps(dict(selectPort=server.link is None, ready=server.ready, pulses=server.pulses,
                                    drive=server.drive, status=server.status)).encode(), "application/json")
 
+    def handle_simulation(self):
+        server = self.server
+        now = time.monotonic()
+        if self.path == "/click":
+            server.pulses += 1
+            server.status = "Simulated vibration pulse"
+        elif self.path.startswith("/drive/") and self.path[7:].isdigit() and len(self.path) <= 10:
+            server.drive = str(min(100, int(self.path[7:])))
+            server.drive_updated_at = now
+            server.status = "Simulation mode · effects shown on screen"
+        elif self.path != "/ports" and not self.path.startswith("/connect/"):
+            return self.send_error(404)
+        if now - server.drive_updated_at >= 0.25:
+            server.drive = "0"
+        self.reply(json.dumps(dict(selectPort=False, ready=True, pulses=server.pulses,
+                                   drive=server.drive, status=server.status, simulated=True)).encode(),
+                   "application/json")
+
+
+def serial_ports():
+    from serial.tools import list_ports
+    return list_ports.comports()
+
+
+def serial_link():
+    from haptic_link import SerialLink
+    return SerialLink
+
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--hardware", action="store_true", help="connect to ESP32 over USB instead of simulating")
+    args = parser.parse_args()
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Demo)
     except OSError as error:
@@ -120,12 +161,15 @@ def main():
 
     with server:
         server.control_lock = Lock()
-        ports = [p.device for p in list_ports.comports() if "usbmodem" in p.device]
-        server.link = SerialLink(ports[0]) if len(ports) == 1 else None
+        server.simulate = not args.hardware
+        ports = [] if server.simulate else [p.device for p in serial_ports() if "usbmodem" in p.device]
+        server.link = serial_link()(ports[0]) if len(ports) == 1 else None
         server.ready = False
         server.pulses = 0
         server.drive = "0"
-        server.status = "Connecting" if server.link else "Select the ESP32 port to connect."
+        server.drive_updated_at = time.monotonic()
+        server.status = ("Simulation mode · effects shown on screen" if server.simulate else
+                         "Connecting" if server.link else "Select the ESP32 port to connect.")
         print(URL, flush=True)
         webbrowser.open(URL)
         try:
