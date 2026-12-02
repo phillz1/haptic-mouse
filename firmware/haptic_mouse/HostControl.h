@@ -16,8 +16,8 @@ class HostControl {
  private:
   void handleCommand();
   void applyFriction(uint8_t duty);
-  void requestClick();
-  void playClick();
+  void requestClick(uint32_t durationMs, uint8_t intensity, bool allowQueue);
+  void playClick(uint32_t durationMs, uint8_t intensity);
 
   Stream& serial_;
   MouseFeedback& feedback_;
@@ -29,6 +29,6 @@ class HostControl {
   bool overflowed_ = false;
   bool streaming_ = false;
   bool clickQueued_ = false;
-  bool clickSpacing_ = false;
+  uint32_t clickSpacingMs_ = 0;
   uint32_t clickStartedAt_ = 0;
 };

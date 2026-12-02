@@ -11,7 +11,11 @@ BAUD = 115200
 FREEZE_SECONDS = 1.5
 FRICTION_INTERVAL = 0.04
 INPUT_MAX_AGE = 0.15
-CLICK_INTERVAL = 0.10  # The firmware needs 70 ms per pulse and 20 ms between pulses.
+CLICK_INTERVAL = 0.10  # 70 ms pulse, 20 ms legacy gap, and 10 ms margin.
+TERRAIN_CLICK_GAP_AND_MARGIN = 0.02  # 10 ms firmware gap and 10 ms margin.
+TERRAIN_FULL_CLICK_MS = 70
+TERRAIN_SHORT_CLICK_MS = 40
+TERRAIN_FULL_INTERVAL = TERRAIN_FULL_CLICK_MS / 1000 + TERRAIN_CLICK_GAP_AND_MARGIN
 CLICK_MAX_AGE = 1.0
 TERRAIN_CLICK_MAX_AGE = 0.03
 HELLO_INTERVAL = 0.25
@@ -46,7 +50,7 @@ class SerialLink:
 
     def terrain_click(self):
         with self._effect_lock:
-            self._terrain_click = time.monotonic()
+            self._terrain_click = time.monotonic(), self._terrain_click is not None
 
     def maze_effect(self, name, duty=0):
         with self._effect_lock:
@@ -102,12 +106,19 @@ class SerialLink:
         hold_until = 0
         last_duty = last_buzz = 0
         cooling = False
+        short_click_gap = terrain_profiles = False
+        last_terrain_click = float("-inf")
+        terrain_duration = TERRAIN_FULL_CLICK_MS
         while not self._stop.is_set():
             for line in self._read(port):
                 if line == "CAPS FREEZE":
                     self.freeze_supported = True
                 if line == "CAPS BUZZ":
                     self.buzz_supported = True
+                if line == "CAPS CLICK_GAP 10":
+                    short_click_gap = True
+                if line == "CAPS TERRAIN_CLICK":
+                    terrain_profiles = True
                 if line.startswith("F "):
                     cooling = line.endswith(" COOLDOWN")
                 self.events.put(("line", line))
@@ -125,6 +136,8 @@ class SerialLink:
                 burst.clear()
                 hold_until = last_duty = last_buzz = 0
                 cooling = False
+                last_terrain_click = float("-inf")
+                terrain_duration = TERRAIN_FULL_CLICK_MS
             if effect and now - effect[2] < INPUT_MAX_AGE:
                 name, duty, _ = effect
                 if name == "freeze" and self.freeze_supported:
@@ -141,21 +154,43 @@ class SerialLink:
                 if now - scheduled < 0.06:
                     self._send(port, "CLICK")
                     next_click = now + CLICK_INTERVAL
+
+            terrain_clicked_at = None
+            if terrain_click is not None and not stop and not burst and now >= hold_until:
+                arrived_at, replaced_cue = terrain_click
+                if now - arrived_at <= TERRAIN_CLICK_MAX_AGE:
+                    # Once a cue is missed, stay fast while new cues arrive faster
+                    # than full-length taps could play.
+                    if replaced_cue:
+                        terrain_duration = TERRAIN_SHORT_CLICK_MS
+                    elif arrived_at - last_terrain_click >= TERRAIN_FULL_INTERVAL:
+                        terrain_duration = TERRAIN_FULL_CLICK_MS
+                    elif arrived_at < next_click:
+                        terrain_duration = TERRAIN_SHORT_CLICK_MS
+                    last_terrain_click = terrain_clicked_at = arrived_at
+
             if not burst and now >= next_click:
-                max_age = CLICK_MAX_AGE
+                command = "CLICK"
+                click_interval = CLICK_INTERVAL
                 try:
                     clicked_at = self._clicks.get_nowait()
                 except Empty:
-                    clicked_at = terrain_click if not stop and now >= hold_until else None
-                    max_age = TERRAIN_CLICK_MAX_AGE
+                    clicked_at = terrain_clicked_at
+                    if clicked_at is not None:
+                        duration = TERRAIN_FULL_CLICK_MS
+                        if terrain_profiles:
+                            duration = terrain_duration
+                            command = f"TERRAIN {duration} 100"
+                        if short_click_gap:
+                            click_interval = duration / 1000 + TERRAIN_CLICK_GAP_AND_MARGIN
                 if clicked_at is not None:
-                    if now - clicked_at <= max_age:
+                    if now - clicked_at <= CLICK_MAX_AGE:
                         try:
-                            self._send(port, "CLICK")
-                            next_click = time.monotonic() + CLICK_INTERVAL
+                            self._send(port, command)
+                            next_click = time.monotonic() + click_interval
                         except serial.SerialTimeoutException:
                             self.events.put(("notice", "USB busy during click"))
-                    elif max_age == CLICK_MAX_AGE:
+                    else:
                         self.events.put(("notice", "Click expired waiting for USB"))
 
             if self._stop.is_set():

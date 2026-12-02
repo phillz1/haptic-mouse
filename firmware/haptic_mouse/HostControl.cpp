@@ -7,7 +7,8 @@ namespace {
 constexpr uint32_t HOST_TIMEOUT_MS = 250;
 constexpr uint32_t FREEZE_MS = 1500;
 constexpr uint32_t CLICK_MS = 70;
-constexpr uint32_t CLICK_GAP_MS = 20;
+constexpr uint32_t RIDGE_CLICK_MS = 40;
+constexpr uint32_t CLICK_GAP_MS = 10;
 }
 
 HostControl::HostControl(Stream& serial, MouseFeedback& feedback,
@@ -47,6 +48,9 @@ void HostControl::handleCommand() {
   if (strcmp(command_, "CAPS") == 0) {
     serial_.println("CAPS FREEZE");
     serial_.println("CAPS BUZZ");
+    serial_.print("CAPS CLICK_GAP ");
+    serial_.println(CLICK_GAP_MS);
+    serial_.println("CAPS TERRAIN_CLICK");
     return;
   }
   if (strncmp(command_, "FREEZE ", 7) == 0) {
@@ -63,7 +67,21 @@ void HostControl::handleCommand() {
     return;
   }
   if (strcmp(command_, "CLICK") == 0) {
-    requestClick();
+    requestClick(CLICK_MS, 100, true);
+    return;
+  }
+  if (strncmp(command_, "TERRAIN ", 8) == 0) {
+    if (length_ < 12 || length_ > 14) return;
+    uint32_t durationMs;
+    if (strncmp(command_ + 8, "40 ", 3) == 0) durationMs = RIDGE_CLICK_MS;
+    else if (strncmp(command_ + 8, "70 ", 3) == 0) durationMs = CLICK_MS;
+    else return;
+    unsigned intensity = 0;
+    for (size_t i = 11; i < length_; ++i) {
+      if (command_[i] < '0' || command_[i] > '9') return;
+      intensity = intensity * 10 + (command_[i] - '0');
+    }
+    if (intensity >= 55 && intensity <= 100) requestClick(durationMs, intensity, false);
     return;
   }
   if (strcmp(command_, "STOP") == 0) {
@@ -80,7 +98,7 @@ void HostControl::handleCommand() {
   }
   if (duty > 100) return;
   if (command_[0] == 'F') applyFriction(duty);
-  else if (!clickSpacing_ && !clickQueued_) haptic_.refreshBuzz(duty, HOST_TIMEOUT_MS);
+  else if (!clickSpacingMs_ && !clickQueued_) haptic_.refreshBuzz(duty, HOST_TIMEOUT_MS);
 }
 
 void HostControl::applyFriction(uint8_t duty) {
@@ -112,25 +130,25 @@ void HostControl::releaseFriction() {
   streaming_ = false;
 }
 
-void HostControl::requestClick() {
+void HostControl::requestClick(uint32_t durationMs, uint8_t intensity, bool allowQueue) {
   haptic_.stopBuzz();
   if (!haptic_.isReady()) {
     serial_.println("V UNAVAILABLE");
   } else if (clickQueued_) {
     serial_.println("V BUSY");
-  } else if (haptic_.isActive() || clickSpacing_) {
-    clickQueued_ = true;
-    serial_.println("V QUEUED");
+  } else if (haptic_.isActive() || clickSpacingMs_) {
+    clickQueued_ = allowQueue;
+    serial_.println(allowQueue ? "V QUEUED" : "V BUSY");
   } else {
-    playClick();
+    playClick(durationMs, intensity);
   }
 }
 
-void HostControl::playClick() {
+void HostControl::playClick(uint32_t durationMs, uint8_t intensity) {
   clickQueued_ = false;
-  if (haptic_.play(100, CLICK_MS)) {
+  if (haptic_.play(intensity, durationMs)) {
     clickStartedAt_ = millis();
-    clickSpacing_ = true;
+    clickSpacingMs_ = durationMs + CLICK_GAP_MS;
     serial_.println("V OK");
   } else {
     serial_.println(haptic_.isReady() ? "V BUSY" : "V UNAVAILABLE");
@@ -146,8 +164,8 @@ void HostControl::stop() {
 void HostControl::update() {
   const uint32_t now = millis();
   if (streaming_ && !friction_.isActive()) releaseFriction();
-  if (clickSpacing_ && now - clickStartedAt_ >= CLICK_MS + CLICK_GAP_MS) {
-    clickSpacing_ = false;
+  if (clickSpacingMs_ && now - clickStartedAt_ >= clickSpacingMs_) {
+    clickSpacingMs_ = 0;
   }
-  if (clickQueued_ && !haptic_.isActive() && !clickSpacing_) playClick();
+  if (clickQueued_ && !haptic_.isActive() && !clickSpacingMs_) playClick(CLICK_MS, 100);
 }

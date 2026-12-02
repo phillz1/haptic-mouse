@@ -10,18 +10,25 @@ from haptic_link import SerialLink
 
 class SimulatedUSB:
     """Drive the real serial worker with a deterministic clock and fake board."""
-    def __init__(self, caps):
+    def __init__(self, caps, click_gap=None, terrain_profiles=False):
         with patch("haptic_link.Thread.start"):
             self.link = SerialLink("test")
         self.now = 1.0
         self.writes = []
         self.pending = b""
         self.caps = caps
+        self.click_gap = click_gap
+        self.terrain_profiles = terrain_profiles
 
     def write(self, data):
         self.writes.append((self.now, data.strip()))
-        if data == b"@CAPS\n" and self.caps:
-            self.pending = b"CAPS FREEZE\nCAPS BUZZ\n"
+        if data == b"@CAPS\n":
+            if self.caps:
+                self.pending = b"CAPS FREEZE\nCAPS BUZZ\n"
+            if self.click_gap is not None:
+                self.pending += f"CAPS CLICK_GAP {self.click_gap}\n".encode("ascii")
+            if self.terrain_profiles:
+                self.pending += b"CAPS TERRAIN_CLICK\n"
 
     def read(self, size):
         data, self.pending = self.pending, b""
@@ -104,6 +111,40 @@ class MazeLinkTests(unittest.TestCase):
 
 
 class TerrainLinkTests(unittest.TestCase):
+    def test_full_strength_taps_shorten_under_load_and_recover(self):
+        schedule = [(t, SerialLink.terrain_click) for t in (.05, .11, .16, .24, .27, .39, .51)]
+        writes = SimulatedUSB(True, click_gap=10, terrain_profiles=True).run(schedule)
+        cues = [(t, cmd) for t, cmd in writes if cmd.startswith(b"@TERRAIN ")]
+        self.assertEqual([cmd for _, cmd in cues], [
+            b"@TERRAIN 70 100", b"@TERRAIN 40 100", b"@TERRAIN 40 100",
+            b"@TERRAIN 70 100", b"@TERRAIN 70 100",
+        ])
+        for (actual, _), expected in zip(cues, (1.05, 1.16, 1.24, 1.39, 1.51)):
+            self.assertAlmostEqual(actual, expected, delta=.01)
+
+        legacy = SimulatedUSB(True, click_gap=10).run(schedule)
+        self.assertFalse(any(cmd.startswith(b"@TERRAIN ") for _, cmd in legacy))
+
+    def test_two_cues_in_a_single_worker_pass_use_one_short_tap(self):
+        def simultaneous_cues(link):
+            link.terrain_click()
+            link.terrain_click()
+
+        writes = SimulatedUSB(True, click_gap=10, terrain_profiles=True).run([
+            (.05, simultaneous_cues),
+        ])
+        self.assertEqual([cmd for _, cmd in writes], [b"@CAPS", b"@TERRAIN 40 100"])
+
+    def test_faster_pacing_requires_the_10_ms_firmware_gap(self):
+        schedule = [(.05, SerialLink.terrain_click), (.14, SerialLink.terrain_click)]
+        for gap, expected in ((None, 1), (10, 2)):
+            with self.subTest(gap=gap):
+                writes = SimulatedUSB(True, click_gap=gap).run(schedule)
+                clicks = [t for t, cmd in writes if cmd == b"@CLICK"]
+                self.assertEqual(len(clicks), expected)
+                if expected == 2:
+                    self.assertAlmostEqual(clicks[1] - clicks[0], .09)
+
     def test_rapid_cues_do_not_leave_a_backlog(self):
         writes = SimulatedUSB(False).run([
             (.05, SerialLink.terrain_click),
