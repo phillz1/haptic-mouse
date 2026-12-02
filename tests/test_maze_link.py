@@ -103,5 +103,33 @@ class MazeLinkTests(unittest.TestCase):
         self.assertLess(stop-hold,.12)
 
 
+class TerrainLinkTests(unittest.TestCase):
+    def test_rapid_cues_do_not_leave_a_backlog(self):
+        writes = SimulatedUSB(False).run([
+            (.05, SerialLink.terrain_click),
+            (.06, SerialLink.terrain_click),
+            (.07, SerialLink.terrain_click),
+            (.08, SerialLink.terrain_click),
+            (.18, SerialLink.terrain_click),
+            (.19, SerialLink.terrain_click),
+        ])
+        clicks = [t for t, cmd in writes if cmd == b"@CLICK"]
+        self.assertEqual(len(clicks), 2)
+        self.assertAlmostEqual(clicks[0], 1.05, delta=.01)
+        self.assertAlmostEqual(clicks[1], 1.18, delta=.01)
+
+    def test_stale_cue_is_discarded_even_when_ready(self):
+        board = SimulatedUSB(False)
+
+        def stall_after_cue(link):
+            link.terrain_click()
+            board.now += .05
+
+        writes = board.run([(.05, stall_after_cue), (.18, SerialLink.terrain_click)])
+        clicks = [t for t, cmd in writes if cmd == b"@CLICK"]
+        self.assertEqual(len(clicks), 1)
+        self.assertAlmostEqual(clicks[0], 1.18, delta=.01)
+
+
 if __name__ == "__main__":
     unittest.main()

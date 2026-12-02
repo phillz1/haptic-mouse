@@ -17,7 +17,7 @@ from haptic_link import SerialLink
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v7"
+IDENTITY = b"haptic-mouse-browser-v8"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/": PROJECT_DIR / "web/index.html",
@@ -117,6 +117,9 @@ class Demo(BaseHTTPRequestHandler):
         elif self.path == "/click":
             if server.ready and not server.link.click():
                 server.status = "Click queue full"
+        elif self.path == "/terrain/click":
+            if server.ready:
+                server.link.terrain_click()
         elif self.path.startswith("/drive/") and self.path[7:].isdigit() and len(self.path) <= 10:
             if server.link is not None:
                 server.link.set_duty(min(100, int(self.path[7:])) if server.ready else 0)
@@ -143,7 +146,10 @@ def main():
             existing_identity = None
         finally:
             connection.close()
-        if existing_identity in (b"haptic-mouse-browser-v1", b"haptic-mouse-browser-v2", b"haptic-mouse-browser-v3", b"haptic-mouse-browser-v4", b"haptic-mouse-browser-v5", b"haptic-mouse-browser-v6"):
+        if existing_identity in (b"haptic-mouse-browser-v1", b"haptic-mouse-browser-v2",
+                                 b"haptic-mouse-browser-v3", b"haptic-mouse-browser-v4",
+                                 b"haptic-mouse-browser-v5", b"haptic-mouse-browser-v6",
+                                 b"haptic-mouse-browser-v7"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")

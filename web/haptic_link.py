@@ -13,6 +13,7 @@ FRICTION_INTERVAL = 0.04
 INPUT_MAX_AGE = 0.15
 CLICK_INTERVAL = 0.10  # The firmware needs 70 ms per pulse and 20 ms between pulses.
 CLICK_MAX_AGE = 1.0
+TERRAIN_CLICK_MAX_AGE = 0.03
 HELLO_INTERVAL = 0.25
 HELLO_TIMEOUT = 5.0
 
@@ -28,6 +29,7 @@ class SerialLink:
         self._effect_lock = Lock()
         self._pending_stop = False
         self._effect = None
+        self._terrain_click = None
         self._desired = (0, 0, 0.0)
         self._buffer = bytearray()
         Thread(target=self._run, name="Haptic USB").start()
@@ -41,6 +43,10 @@ class SerialLink:
             return True
         except Full:
             return False
+
+    def terrain_click(self):
+        with self._effect_lock:
+            self._terrain_click = time.monotonic()
 
     def maze_effect(self, name, duty=0):
         with self._effect_lock:
@@ -106,11 +112,14 @@ class SerialLink:
                     cooling = line.endswith(" COOLDOWN")
                 self.events.put(("line", line))
 
-            now = time.monotonic()
             with self._effect_lock:
                 stop, effect = self._pending_stop, self._effect
+                # Consume the latest terrain cue on this pass, even if USB is busy.
+                terrain_click = self._terrain_click
                 self._pending_stop = False
                 self._effect = None
+                self._terrain_click = None
+            now = time.monotonic()
             if stop:
                 self._send(port, "STOP")
                 burst.clear()
@@ -133,18 +142,20 @@ class SerialLink:
                     self._send(port, "CLICK")
                     next_click = now + CLICK_INTERVAL
             if not burst and now >= next_click:
+                max_age = CLICK_MAX_AGE
                 try:
                     clicked_at = self._clicks.get_nowait()
                 except Empty:
-                    pass
-                else:
-                    if now - clicked_at <= CLICK_MAX_AGE:
+                    clicked_at = terrain_click if not stop and now >= hold_until else None
+                    max_age = TERRAIN_CLICK_MAX_AGE
+                if clicked_at is not None:
+                    if now - clicked_at <= max_age:
                         try:
                             self._send(port, "CLICK")
                             next_click = time.monotonic() + CLICK_INTERVAL
                         except serial.SerialTimeoutException:
                             self.events.put(("notice", "USB busy during click"))
-                    else:
+                    elif max_age == CLICK_MAX_AGE:
                         self.events.put(("notice", "Click expired waiting for USB"))
 
             if self._stop.is_set():

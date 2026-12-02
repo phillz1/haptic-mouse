@@ -13,7 +13,8 @@ for (const [i, section] of sections.entries()) {
 }
 
 const bridge = location.origin === 'http://127.0.0.1:57937';
-let duty = 0, ready = false, pulseBusy = false, lastPulse = -Infinity;
+let duty = 0, ready = false, lastPulse = -Infinity;
+let cueInFlight = false;
 let hoverY = null;
 let previous = null, lastStroke = -Infinity, jellyArmed = false;
 const panel = byId('panel');
@@ -42,14 +43,12 @@ function setDuty(value) {
   byId('drag').value = duty + '%';
 }
 function pulse(label) {
-  const now = performance.now();
-  if (now-lastPulse < 150 || pulseBusy) return;
-  lastPulse = now;
+  lastPulse = performance.now();
   byId('pulse').value = label;
   byId('pulse').classList.add('flash');
-  if (ready && !document.hidden && document.hasFocus()) {
-    pulseBusy = true;
-    fetch('/click',{method:'POST'}).catch(() => {}).finally(() => { pulseBusy=false; });
+  if (ready && !cueInFlight && !document.hidden && document.hasFocus()) {
+    cueInFlight = true;
+    fetch('/terrain/click',{method:'POST'}).catch(() => {}).finally(() => { cueInFlight = false; });
   }
 }
 
