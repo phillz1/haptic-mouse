@@ -152,3 +152,24 @@ for (const [i, row] of rows.entries()) {
 renderSetup();
 refreshPorts();
 pollSetup();
+
+const setupDetails = el('setup-details');
+function openLinkedSetup() {
+  if (location.hash === '#multiplayer-setup') setupDetails.open = true;
+}
+window.addEventListener('hashchange', openLinkedSetup);
+openLinkedSetup();
+
+let lastTick = -Infinity, tickPending = false;
+function previewDemo() {
+  if (document.hidden || !document.hasFocus() || dialog.open) return;
+  const player = boards.findIndex((board, i) => board.ready && !busy[i]);
+  if (player < 0 || tickPending || performance.now() - lastTick < 240) return;
+  lastTick = performance.now();
+  tickPending = true;
+  post(playerPath('terrain/click', player)).catch(() => {}).finally(() => { tickPending = false; });
+}
+for (const card of document.querySelectorAll('.demo-card')) {
+  card.onpointerenter = event => { if (event.pointerType === 'mouse') previewDemo(); };
+  card.onfocus = () => { if (card.matches(':focus-visible')) previewDemo(); };
+}

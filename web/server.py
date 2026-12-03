@@ -18,11 +18,14 @@ from mouse_input import MouseInput
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v16"
+IDENTITY = b"haptic-mouse-browser-v17"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/demos/sound.js": PROJECT_DIR / "demos/sound.js",
     "/": PROJECT_DIR / "web/index.html",
+    "/web/home.css": PROJECT_DIR / "web/home.css",
+    **{f"/web/previews/{name}.webp": PROJECT_DIR / "web/previews" / (name + ".webp")
+       for name in ("terrain", "maze", "crane")},
     "/web/players.js": PROJECT_DIR / "web/players.js",
     "/web/setup.js": PROJECT_DIR / "web/setup.js",
     "/demos/salvage-crane/": PROJECT_DIR / "demos/salvage-crane/index.html",
@@ -107,7 +110,10 @@ class Demo(BaseHTTPRequestHandler):
         page = PAGES.get(path)
         if page is None:
             return self.send_error(404)
-        return self.reply(page.read_bytes(), mimetypes.guess_type(page.name)[0] + "; charset=utf-8")
+        kind = mimetypes.guess_type(page.name)[0] or "application/octet-stream"
+        if kind.startswith("text/") or kind == "application/javascript":
+            kind += "; charset=utf-8"
+        return self.reply(page.read_bytes(), kind)
 
     def do_POST(self):
         if (self.headers.get("Origin") != "http://" + ADDRESS
@@ -218,7 +224,7 @@ def main():
                                  b"haptic-mouse-browser-v9", b"haptic-mouse-browser-v10",
                                  b"haptic-mouse-browser-v11", b"haptic-mouse-browser-v12",
                                  b"haptic-mouse-browser-v13", b"haptic-mouse-browser-v14",
-                                 b"haptic-mouse-browser-v15"):
+                                 b"haptic-mouse-browser-v15", b"haptic-mouse-browser-v16"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")
