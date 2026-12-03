@@ -17,10 +17,11 @@ const routes=[
   [[7,4],'swap',[8,12],[19,12],[19,6],[29,6],[29,16],[40,16],[42,6],[43,18],'swap',
     [8,12],[19,12],[19,6],[29,6],[29,16],[40,16],[43,9]],
   [[6,6],'swap',[6,6],[21,6],[21,3.5],[31,3.5],[31,8],[43,8],[43,6],'swap',
-    [6,17],[16,17],[16,20],[28,20],[28,15],[42,15],[42,20]],
+    [6,17],[16,17],[16,20],[17.4,20.7],[19.7,20.7],[20.9,19.3],[23.2,19.3],
+    [24.4,20.7],[26.7,20.7],[28,20],[28,15],[42,15],[42,20]],
   [[5,3],'swap',[5,21],[5,12],[16,12],[16,19],'swap',
     [5,12],[16,12],[16,6],[20.7,6],[22.7,6],[23.6,6],[23.6,9.5],[31,9.5],[31,5],[43,5],
-    [44,12],[44,5],'swap',[24,19],[24,15],[33,15],[33,20],[44,20]]
+    [44,12],[44,5],'swap',[18.5,19.55],[20.3,19.55],[20.9,18.45],[22.8,18.45],[24,19],[24,15],[33,15],[33,20],[44,20]]
 ];
 
 function go(maze,x,y) {
@@ -34,11 +35,23 @@ function go(maze,x,y) {
 }
 assert.equal(rooms[2].timer.seconds,3);
 assert.equal(rooms[4].timer.seconds,1.3);
+assert.equal(rooms[7].timer.seconds,6);
 for(const [i,route] of routes.entries()){
   const maze=new Maze(rooms[i]);
   for(const step of route) if(step==='swap')maze.swap();else go(maze,...step);
   assert(maze.done,rooms[i].name);
   assert.equal(maze.zap,null,'The intended path must clear the electric rails');
+}
+// Brushing any of the three live walls in the lower mud lane zaps that traveler.
+for(const [x,y,,height] of rooms[6].liveBarriers) {
+  const maze=new Maze(rooms[6]);
+  const p=maze.pucks[1];
+  p.x=x-1; p.y=y+height/2;
+  assert.equal(maze.terrain(p.x,p.y),'mud');
+  assert(maze.buzzFor(1)>0);
+  maze.movePlayer(1,2,0);
+  assert(p.zap);
+  assert.deepEqual([p.x,p.y],[...rooms[6].starts[1]]);
 }
 // Following the main corridor without taking the branch must stop at gate I.
 const noKey=new Maze(rooms[4]);
@@ -97,7 +110,7 @@ assert(frozen.frozenUntil-vault.time>1.49);
 const pos=[frozen.x,frozen.y];vault.move(20,0);vault.swap();vault.tick(1.1);
 assert.deepEqual([frozen.x,frozen.y],pos);assert(vault.time<frozen.frozenUntil);
 vault.tick(.45);assert(vault.time>frozen.frozenUntil);
-const partner=[vault.puck.x,vault.puck.y];vault.tick(4);
+const partner=[vault.puck.x,vault.puck.y];vault.tick(vault.race.deadline-vault.time);
 assert.equal(vault.race,null);assert(!vault.open.has('T'));
 assert(vault.latched.has('I') && vault.open.has('II'));
 assert.deepEqual([frozen.x,frozen.y],pos);
@@ -146,3 +159,30 @@ const beforeDrift = icy.pucks.map(p => p.x);
 icy.tick(.016);
 assert(icy.pucks.every((p, i) => p.x > beforeDrift[i]));
 console.log('Simultaneous movement, independent wall drag and frost, and ice drift passed.');
+
+// The arm can sweep over a parked partner between frames, even if both
+// endpoint poses miss. Only the struck traveler returns to its checkpoint.
+assert.equal(rooms[7].spinners.length,3);
+assert(!rooms[7].checkpoints.some(([x,y])=>x===33 && y===20));
+for (const arm of rooms[7].spinners) {
+  const rotorCues=[];
+  const rotor=new Maze(rooms[7],(kind,i)=>rotorCues.push([kind,i]));
+  const lower=rotor.pucks[1], safe=[17.6,19];
+  Object.assign(lower,{x:17.5,y:19});
+  rotor.movePlayer(1,.1,0);
+  assert.deepEqual([...lower.checkpoint],safe);
+  const direction=arm.y<20 ? 1 : -1;
+  if(direction<0) rotor.tick(arm.period/2);
+  lower.x=arm.x;
+  lower.y=arm.y+direction*1.4;
+  assert(rotor.buzzFor(1)>0 && rotor.buzzFor(0)===0);
+  rotor.tick(arm.period/2);
+  assert.deepEqual([lower.x,lower.y],safe);
+  assert.deepEqual(rotorCues.at(-1),['zap',1]);
+  rotor.tick(arm.period/2);
+  lower.x=arm.x+direction;
+  lower.y=arm.y+direction*1.4;
+  rotor.movePlayer(1,0,-direction*2);
+  assert.deepEqual([lower.x,lower.y],safe);
+  assert.equal(rotor.contacts,2);
+}

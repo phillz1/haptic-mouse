@@ -183,6 +183,19 @@ class BoardView {
     c.fillStyle = '#483138';
     for (const barrier of room.liveBarriers || []) c.fillRect(...barrier);
     this.rails(maze.time);
+    for (const arm of room.spinners || []) {
+      c.save();
+      c.translate(arm.x, arm.y);
+      c.rotate(maze.spinnerAngle(arm, maze.time));
+      c.lineCap = 'round';
+      this.line(0,0,arm.length,0,'#cb773a',2*arm.radius);
+      c.setLineDash([.22,.14]);
+      this.line(0,0,arm.length,0,'#fff0a6',.13);
+      c.setLineDash([]);
+      c.fillStyle = '#ffe088';
+      c.beginPath(); c.arc(0,0,arm.radius,0,2*Math.PI); c.fill();
+      c.restore();
+    }
     for (const exit of room.exits) {
       this.finishArch(...exit, maze.pucks.some(p => near(p, exit)));
     }

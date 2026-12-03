@@ -122,12 +122,39 @@ class Maze {
   get buzz() {
     return this.buzzFor(this.active);
   }
+  spinnerAngle(arm, time) {
+    return time * 2 * Math.PI / arm.period;
+  }
+  // Minimum distance to the rounded arm over the elapsed rotation. If it
+  // swept across the puck's bearing, the closest point lies on that radius.
+  spinnerClearance(p, since = this.time) {
+    let clearance = Infinity;
+    for (const arm of this.room.spinners || [])
+      clearance = Math.min(clearance, this.armClearance(arm, p, since));
+    return clearance;
+  }
+  armClearance(arm, p, since) {
+    const dx = p.x - arm.x, dy = p.y - arm.y, distance = Math.hypot(dx,dy);
+    const reach = distance - arm.length;
+    if (reach > RADIUS + arm.radius + 1.8) return reach - RADIUS - arm.radius;
+    const start = this.spinnerAngle(arm, since), end = this.spinnerAngle(arm, this.time);
+    const turn = 2 * Math.PI;
+    const bearing = ((Math.atan2(dy,dx) - start) % turn + turn) % turn;
+    const distanceAt = angle => {
+      const x = Math.cos(angle), y = Math.sin(angle);
+      const projection = clamp(dx*x + dy*y, 0, arm.length);
+      return Math.hypot(dx - x*projection, dy - y*projection);
+    };
+    const nearest = bearing <= end-start ? Math.max(0,reach) :
+        Math.min(distanceAt(start),distanceAt(end));
+    return nearest - arm.radius - RADIUS;
+  }
   buzzFor(player) {
     const p = this.pucks[player];
     if (this.done || this.time < Math.max(p.blockedUntil,p.frozenUntil)) return 0;
     // Clearance from the traveler's rim to the same live edge used for drawing.
     const range = 1.8;
-    let clearance = range;
+    let clearance = Math.min(range, this.spinnerClearance(p));
     for (const {ax,ay,bx,by} of this.liveEdges) {
       const x = clamp(p.x, Math.min(ax,bx), Math.max(ax,bx));
       const y = clamp(p.y, Math.min(ay,by), Math.max(ay,by));
@@ -191,6 +218,19 @@ class Maze {
         this.cue(wasOpen ? 'gateClosed' : 'gateOpened');
     }
   }
+  zapPlayer(player) {
+    const p = this.pucks[player];
+    this.contacts++;
+    this.zap = p.zap = {x: p.x, y: p.y, at: this.time};
+    if (this.race?.runner === player) this.race = null;
+    [p.x, p.y] = p.checkpoint;
+    p.blockedUntil = this.time + .35;
+    p.contact = false;
+    p.trail = [];
+    this.stopMotion(player);
+    this.cue('zap', player);
+    this.updateGates();
+  }
   slide(player, dx, dy) {
     const p = this.pucks[player];
     let touching = false;
@@ -214,16 +254,7 @@ class Maze {
       p.x += dx * t;
       p.y += dy * t;
       if (live) {
-        this.contacts++;
-        this.zap = p.zap = {x: p.x, y: p.y, at: this.time};
-        if (this.race?.runner === player) this.race = null;
-        [p.x, p.y] = p.checkpoint;
-        p.blockedUntil = this.time + .35;
-        p.contact = false;
-        p.trail = [];
-        this.stopMotion(player);
-        this.cue('zap', player);
-        this.updateGates();
+        this.zapPlayer(player);
         return 'zap';
       }
       p.x += EPS * nx;
@@ -273,6 +304,10 @@ class Maze {
       scale *= clamp(.5 + (this.time - p.frozenUntil) / (2 * THAW_SECONDS), .5, 1);
       const result = this.slide(player, dx * scale, dy * scale);
       if (result === 'zap') return;
+      if (this.spinnerClearance(p) <= 0) {
+        this.zapPlayer(player);
+        return;
+      }
       p.surfaceDrag = result === 'wall' ? 15 : drag;
       p.lastPush = this.time;
       const next = this.terrain(p.x, p.y);
@@ -313,7 +348,12 @@ class Maze {
   }
   tick(seconds) {
     if (this.done) return;
+    const previousTime = this.time;
     this.time += seconds;
+    if (this.room.spinners) this.pucks.forEach((p, player) => {
+      if (this.time >= p.blockedUntil && this.spinnerClearance(p, Math.max(previousTime, p.blockedUntil)) <= 0)
+        this.zapPlayer(player);
+    });
     if (this.race) {
       this.updateRace();
       this.updateGates();
