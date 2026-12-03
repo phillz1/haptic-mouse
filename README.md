@@ -70,6 +70,15 @@ pulse. The electric field starts at 25% vibration and 15% magnetic duty at entry
 It reaches 90% vibration and 40% magnetic duty at the coil center and holds while
 the pointer stays in the field. Tune these provisional levels on the assembled mouse.
 
+If both mice are assigned in **Multiplayer Setup**, open **Terrain Sampler**
+from the demo selector to use them together. Each mouse moves its own numbered
+cursor and sends feedback to its assigned ESP32. Click the terrain or **Capture
+mice** to start, and press **Esc** to bring back the system pointer. Both players
+share the terrain and scroll position. Cursors can gently push each other
+at contact, and both mice give a short vibration. Open **Feedback** to see each player's requested drag,
+buzz, and last pulse. Use **Two mice** in the footer to switch back to a
+single pointer or re-enable both mice. Your device assignments stay in place.
+
 ### Haptic Maze
 
 Open `demos/maze/index.html` directly to play offline, or select **Haptic
@@ -93,3 +102,31 @@ costs time even while frozen. When time expires the shutter closes. Walk back on
 Approaching a live rail raises a continuous vibration warning, up to 60%
 of the motor’s configured ceiling. A collision still triggers the stronger three-pulse zap. The earlier, shorter courses' clears unlock replays
 on the redesigned courses; each new layout has its own precision records.
+
+#### Play together with two mice
+
+On one Mac, plug in two physical mice and connect each mouse's ESP32 with its
+own USB data cable. Close Arduino Serial Monitor if it has either port open.
+Use the same Haptic Mouse sketch on both boards.
+
+1. Open **Multiplayer Setup** on the demo selector and click **Start mouse
+   input**. The launcher builds the mouse reader on first use with the Xcode
+   Command Line Tools. If macOS asks for Input Monitoring, allow the app it
+   identifies in **System Settings → Privacy & Security → Input Monitoring**,
+   then quit and relaunch the demo. If the build reports missing Command Line
+   Tools, install them with `xcode-select --install`.
+2. Under **Player 1**, click **Assign mouse**, then left-click with that
+   player's mouse when prompted. Repeat for **Player 2**.
+3. Select each player's ESP32 port and click **Connect**. Use **Test
+   vibration** under each player to check which mouse buzzes. If the ports
+   are hard to tell apart, plug in one ESP32 at a time and use **Refresh
+   ports** to see which port appears.
+4. Open **Haptic Maze** from the demo selector, choose **Co-op path**, and
+   click **Start room**. The maze detects the assignments automatically.
+   Player 1 steers Sprig and Player 2 steers Ember. **Esc** pauses both. Use **Device
+   setup** to reassign a mouse after unplugging it. Both assignments are
+   shared across pages for as long as the launcher is running. The ESP32s
+   are optional for visual play.
+
+Select **Two mice** in a co-op room to switch between two-mouse play and
+Tab handoffs.

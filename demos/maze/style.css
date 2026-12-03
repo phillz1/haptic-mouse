@@ -54,3 +54,8 @@ footer {border-top:1px solid #55675f;background:#182528;flex-wrap:wrap;gap:8px 1
   100% {opacity:0;transform:translateY(-3px)}
 }
 @media(prefers-reduced-motion:reduce) {#finishTip {animation:none}}
+
+#coopControls a {font-size:.84rem}
+#twoMice[aria-pressed=true] {background:var(--mint);color:#18281c;border-color:var(--mint)}
+button:disabled {opacity:.55;cursor:default}
+canvas.dual-playing {cursor:none}

@@ -3,9 +3,12 @@ const el = id => document.getElementById(id);
 const board = el('board'), view = new BoardView(board);
 const served = location.origin === 'http://127.0.0.1:57937';
 let maze, roomIndex = 0, phase = 'ready', precision = false, fallback = false;
-let ready = false, supportsFreeze = false, epoch = 0, transport = Promise.resolve();
+const hardware = [{}, {}], transport = [Promise.resolve(), Promise.resolve()];
+let epoch = 0;
 let lastFrame = performance.now(), heldPointer = null, lastPosition = null;
 let generation = 0;
+let twoMice = served && new URLSearchParams(location.search).get('players') === '2' ? true : null;
+let mousePlayers = [null, null], inputReady = false, inputSession = 0;
 // Preserve unlocked replays. Times from the shorter course aren't comparable.
 const oldRecords = readSaved('maze-records-v1', {});
 const records = readSaved(
@@ -39,42 +42,102 @@ function message(text) {
 function seconds(time) {
   return time.toFixed(2) + ' s';
 }
-function setHardware(state) {
-  ready = !!state.ready;
-  supportsFreeze = !!state.freeze;
+function dualMode() {
+  return served && roomIndex >= 5 && twoMice === true;
+}
+function setHardware(state, player = 0) {
+  hardware[player] = state;
+  if (dualMode()) {
+    el('hardware').textContent = hardware.filter(board => board.ready).length + ' of 2 ESP32s connected';
+    el('connect').hidden = true;
+    el('support').textContent = '';
+    return;
+  }
+  const {ready, buzz, freeze} = hardware[0];
   el('hardware').textContent = ready ? 'Mouse connected' : 'Hardware feedback offline';
   el('connect').hidden = !served || ready;
-  if (!ready) el('support').textContent = 'Visual feedback preview';
-  else if (state.buzz && supportsFreeze) el('support').textContent = 'Frost hold and electric field buzz enabled';
-  else el('support').textContent = 'Update firmware for full maze feedback';
+  el('support').textContent = !ready ? 'Visual feedback preview' : buzz && freeze ?
+      'Frost hold and electric field buzz enabled' : 'Update firmware for full maze feedback';
 }
-// Sequence outgoing HTTP controls; invalidating a generation discards unsent
-// effects when a player swaps or the room closes. STOP follows in-flight work.
-function send(path) {
+// Each board gets its own ordered stream. A stop discards older queued cues
+// and follows any command already sent to that board.
+function send(action, player = 0) {
   if (!served) return Promise.resolve();
   const ticket = epoch, queued = performance.now();
-  transport = transport
-                  .then(async () => {
-                    if (path !== '/maze/stop' && (ticket !== epoch || performance.now() - queued > 140))
-                      return;
-                    const response = await fetch(path, {method: 'POST', keepalive: true});
-                    if (!response.ok) throw Error('Bridge unavailable');
-                    setHardware(await response.json());
-                  })
-                  .catch(() => setHardware({}));
-  return transport;
+  transport[player] = transport[player].then(async () => {
+    if (action !== 'stop' && (ticket !== epoch || performance.now() - queued > 140)) return;
+    setHardware(await post(playerPath(action, player)), player);
+  }).catch(() => setHardware({}, player));
+  return transport[player];
 }
 function stopOutput() {
   demoSound.stop();
   epoch++;
-  if (ready) send('/maze/stop');
+  send('stop');
+  if (maze?.simultaneous) send('stop', 1);
 }
 async function poll() {
   if (!document.hidden && document.hasFocus()) {
-    const driving = phase === 'playing' && maze.time >= maze.puck.frozenUntil;
-    await send(driving ? '/maze/drive/' + maze.drag + '/' + maze.buzz : '/maze/status');
+    const players = dualMode() ? [0, 1] : [maze.active];
+    await Promise.all(players.map(player => {
+      const driving = phase === 'playing' && maze.time >= maze.pucks[player].frozenUntil;
+      const action = driving ? 'drive/' + maze.dragFor(player) + '/' + maze.buzzFor(player) : 'status';
+      return send(action, dualMode() ? player : 0);
+    }));
   }
   setTimeout(poll, phase === 'playing' ? 40 : 300);
+}
+
+function choosingControls() {
+  return served && roomIndex >= 5 && twoMice === null;
+}
+
+async function chooseControls() {
+  const ticket = generation;
+  const state = await post('/players/input').catch(() => null);
+  if (ticket !== generation || !choosingControls()) return;
+  setMouseMode(state?.status === 'ready' && state.players.every(Boolean));
+}
+
+async function pollMice() {
+  const session = ++inputSession;
+  inputReady = false;
+  let lastPlay = -1;
+  while (session === inputSession && dualMode()) {
+    if (!document.hidden && document.hasFocus()) {
+      const playTicket = phase === 'playing' ? generation : -1;
+      const reset = playTicket !== -1 && playTicket !== lastPlay;
+      try {
+        const state = await post('/players/input' + (reset ? '/reset' : ''));
+        if (session !== inputSession || !dualMode()) return;
+        if (!document.hidden && document.hasFocus()) {
+          const previous = mousePlayers;
+          inputReady = state.status === 'ready';
+          mousePlayers = state.players;
+          if (phase === 'playing' && (!inputReady || previous.some((id, i) => id !== mousePlayers[i]))) {
+            pause();
+            message('Mouse input changed. Check Device setup before resuming.');
+          }
+          if (!reset && phase === 'playing' && playTicket === generation) {
+            for (const [player, delta] of state.motion.entries()) {
+              if (delta && phase === 'playing') steer(...delta, player);
+            }
+          }
+          updateControls();
+        }
+        lastPlay = playTicket;
+      } catch {
+        if (session !== inputSession || !dualMode()) return;
+        inputReady = false;
+        if (phase === 'playing') {
+          pause();
+          message('Mouse input lost. Check Device setup before resuming.');
+        }
+        updateControls();
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, phase === 'playing' ? 12 : 150));
+  }
 }
 
 function recordText() {
@@ -106,8 +169,10 @@ function leaveCapture() {
     board.releasePointerCapture(heldPointer);
   heldPointer = null;
   lastPosition = null;
+  board.classList.remove('dual-playing');
 }
 function loadRoom(index, timed = false) {
+  const wasDual = maze?.simultaneous;
   generation++;
   phase = 'ready';
   leaveCapture();
@@ -115,17 +180,32 @@ function loadRoom(index, timed = false) {
   roomIndex = index;
   precision = timed && !!records[index]?.clear;
   maze = new Maze(rooms[index], cue);
+  maze.simultaneous = dualMode();
+  if (wasDual && !maze.simultaneous) inputSession++;
+  if (!wasDual && maze.simultaneous) pollMice();
+  if (choosingControls()) chooseControls();
+  el('coopControls').hidden = !served || index < 5;
+  setHardware(hardware[0]);
   fallback = false;
   el('play').textContent = 'Start room';
   el('play').hidden = false;
-  el('controls').textContent =
-      'Click the board to steer. Esc pauses.' + (index >= 5 ? ' Tab swaps travelers.' : '');
-  el('keys').textContent = index >= 5 ? 'Tab · swap   Esc · pause' : 'Esc · pause';
+  updateControls();
   message('');
   menu();
   refresh();
 }
-function cue(kind) {
+function updateControls() {
+  const dual = dualMode(), paired = inputReady && mousePlayers.every(Boolean);
+  el('twoMice').setAttribute('aria-pressed', String(dual));
+  el('play').disabled = choosingControls() || (dual && !paired && phase !== 'playing');
+  el('controls').textContent = dual ? (paired ?
+      'Each mouse steers its assigned traveler. Esc pauses.' : 'Assign both mice on the demo selector to start.') :
+      'Click the board to steer. Esc pauses.' + (roomIndex >= 5 ? ' Tab swaps travelers.' : '');
+  el('keys').textContent = dual && !paired ? 'Assign both mice in Device setup' :
+      !dual && roomIndex >= 5 ? 'Tab · swap   Esc · pause' : 'Esc · pause';
+}
+function cue(kind, player = maze?.active ?? 0) {
+  const target = dualMode() ? player : 0;
   if (phase === 'playing') demoSound.cue(kind);
   if (kind === 'stop') {
     stopOutput();
@@ -165,23 +245,23 @@ function cue(kind) {
     return;
   }
   if (kind === 'wall') {
-    if (ready) send('/click');
+    if (hardware[target].ready) send('click', target);
     return;
   }
   if (kind === 'zap') {
-    message('Zap · back to checkpoint');
-    if (ready) send('/maze/zap');
+    message((dualMode() ? TRAVELERS[player] + ' · ' : '') + 'Zap · back to checkpoint');
+    if (hardware[target].ready) send('zap', target);
   }
   if (kind === 'freeze') {
-    message('Frozen');
-    if (ready && supportsFreeze) send('/maze/freeze/' + el('strength').value);
+    message(dualMode() ? TRAVELERS[player] + ' frozen' : 'Frozen');
+    if (hardware[target].freeze) send('freeze/' + el('strength').value, target);
   }
 }
 function pause() {
   if (phase !== 'playing') return;
   phase = 'paused';
   generation++;
-  maze.stopMotion();
+  maze.pucks.forEach((_, player) => maze.stopMotion(player));
   leaveCapture();
   stopOutput();
   el('play').textContent = 'Resume';
@@ -191,6 +271,7 @@ function pause() {
 }
 function dragControls() {
   fallback = true;
+  if (dualMode()) return;
   el('controls').textContent = 'Drag on the board to steer. Release to reposition.' +
       (roomIndex >= 5 ? ' Tab swaps travelers.' : '') + ' Esc pauses.';
 }
@@ -199,12 +280,14 @@ function start() {
     pause();
     return;
   }
-  if (phase === 'complete') return;
+  if (phase === 'complete' || choosingControls() || (dualMode() && (!inputReady || !mousePlayers.every(Boolean)))) return;
   phase = 'playing';
   lastFrame = performance.now();
   message('');
   el('play').textContent = 'Pause';
   el('precision').hidden = true;
+  el('settings').open = false;
+  board.classList.toggle('dual-playing', dualMode());
   board.focus({preventScroll: true});
   const ticket = ++generation;
   if (!board.requestPointerLock) {
@@ -237,21 +320,21 @@ document.addEventListener('pointerlockchange', () => {
 board.onpointerdown = e => {
   if (e.button !== 0 || !e.isPrimary) return;
   if (phase === 'ready' || phase === 'paused') start();
-  if (phase === 'playing' && !document.pointerLockElement) {
+  if (phase === 'playing' && !dualMode() && !document.pointerLockElement) {
     heldPointer = e.pointerId;
     lastPosition = [e.clientX, e.clientY];
     board.setPointerCapture(e.pointerId);
   }
 };
-function steer(dx, dy) {
+function steer(dx, dy, player = maze.active) {
   const scale = 1 / view.scale;
-  maze.move(dx * scale, dy * scale);
+  maze.movePlayer(player, dx * scale, dy * scale);
 }
 document.addEventListener('mousemove', e => {
-  if (phase === 'playing' && document.pointerLockElement === board) steer(e.movementX, e.movementY);
+  if (phase === 'playing' && !dualMode() && document.pointerLockElement === board) steer(e.movementX, e.movementY);
 });
 board.onpointermove = e => {
-  if (phase !== 'playing' || document.pointerLockElement || e.pointerId !== heldPointer) return;
+  if (phase !== 'playing' || dualMode() || document.pointerLockElement || e.pointerId !== heldPointer) return;
   if (lastPosition) steer(e.clientX - lastPosition[0], e.clientY - lastPosition[1]);
   lastPosition = [e.clientX, e.clientY];
 };
@@ -265,7 +348,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     pause();
   }
-  if (e.key === 'Tab' && maze.pucks.length === 2) {
+  if (e.key === 'Tab' && maze.pucks.length === 2 && !dualMode()) {
     e.preventDefault();
     if (!e.repeat) {
       maze.swap();
@@ -273,6 +356,7 @@ document.addEventListener('keydown', e => {
     }
   }
 });
+el('settings').addEventListener('toggle', () => { if (el('settings').open) pause(); });
 window.addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
@@ -284,19 +368,37 @@ el('next').onclick = () => loadRoom(roomIndex + 1);
 el('precision').onclick = () => loadRoom(roomIndex, true);
 el('solo').onclick = () => loadRoom(0);
 el('coop').onclick = () => loadRoom(5);
+el('twoMice').onclick = () => setMouseMode(!twoMice);
+function setMouseMode(enabled) {
+  pause();
+  twoMice = enabled;
+  maze.simultaneous = dualMode();
+  if (maze.simultaneous) pollMice();
+  else inputSession++;
+  setHardware(hardware[0]);
+  updateControls();
+  refresh();
+}
 
 function refresh() {
-  const p = maze.puck, age = maze.time - p.frozenUntil;
-  const terrain = maze.terrain(p.x, p.y);
-  const label = age < 0 ? 'Frozen' :
-      age < THAW_SECONDS         ? 'Thawing' :
-                          ({dry: 'Dry floor', mud: 'Mud', ice: 'Slick ice', frost: 'Frost tile'})[terrain];
-  el('surface').textContent = label;
-  el('drive').textContent =
-      (phase === 'playing' && age < 0 ? el('strength').value : maze.drag) + '% requested';
-  const fieldBuzz = phase === 'playing' ? maze.buzz : 0;
-  demoSound.motion('Field', fieldBuzz / 60, true);
-  el('warning').textContent = fieldBuzz ? 'Field buzz ' + fieldBuzz + '%' : '';
+  const dual = dualMode(), players = dual ? [0, 1] : [maze.active];
+  const ages = players.map(i => maze.time - maze.pucks[i].frozenUntil);
+  const surfaces = players.map((i, j) => {
+    const p = maze.pucks[i], age = ages[j];
+    if (age < 0) return 'Frozen';
+    if (age < THAW_SECONDS) return 'Thawing';
+    return {dry: 'Dry floor', mud: 'Mud', ice: 'Slick ice', frost: 'Frost tile'}[maze.terrain(p.x, p.y)];
+  });
+  const requests = players.map((i, j) =>
+      (phase === 'playing' && ages[j] < 0 ? el('strength').value : maze.dragFor(i)) + '%');
+  const fieldBuzz = players.map(i => phase === 'playing' ? maze.buzzFor(i) : 0);
+  demoSound.motion('Field', Math.max(...fieldBuzz) / 60, true);
+  const perPlayer = values => dual ?
+      values.map((value, i) => TRAVELERS[i] + ' ' + value).join(' · ') : values[0];
+  el('surface').textContent = perPlayer(surfaces);
+  el('drive').textContent = perPlayer(requests) + ' requested';
+  el('warning').textContent = fieldBuzz.some(Boolean) ? 'Field buzz ' + perPlayer(fieldBuzz.map(v => v + '%')) : '';
+  el('active').hidden = dual;
   el('active').textContent = TRAVELERS[maze.active];
   el('active').classList.toggle('ember', maze.active === 1);
   el('countdown').hidden = !maze.race;
@@ -306,7 +408,8 @@ function refresh() {
     el('countdown').classList.toggle('urgent', remaining < 2);
   }
   el('stats').textContent = precision ? 'Precision · ' + seconds(maze.time) + ' · ' + maze.contacts + ' contacts' : '';
-  if (el('message').textContent === 'Frozen' && age >= 0) message('');
+  const currentMessage = el('message').textContent;
+  if (ages.every(age => age >= 0) && (currentMessage === 'Frozen' || currentMessage.endsWith(' frozen'))) message('');
   view.paint(maze);
   updateFinishTip();
 }
@@ -332,7 +435,6 @@ function animate(now) {
   requestAnimationFrame(animate);
 }
 window.addEventListener('resize', refresh);
-loadRoom(0);
-setHardware({});
+loadRoom(twoMice ? 5 : 0);
 if (served) poll();
 requestAnimationFrame(animate);

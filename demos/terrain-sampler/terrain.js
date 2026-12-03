@@ -5,9 +5,14 @@ const ctx = canvas.getContext('2d', {alpha:false});
 const main = document.querySelector('main');
 const header = document.querySelector('header');
 const footer = document.querySelector('footer');
-const dot = byId('terrain-dot');
 const cursorMode = byId('cursor-mode');
-const slowCursorGain = .3;
+const twoMiceButton = byId('twoMice');
+const hoverCursorGain = .55;
+const slowCursorGain = .2;
+const dualCursorGain = .45;
+const cursorDiameter = 20;
+const pushTransfer = .35;
+const maxPushPerFrame = 100;
 const cursorResponse = .023;
 const sections = [...document.querySelectorAll('main section')];
 const nav = document.querySelector('nav');
@@ -20,52 +25,108 @@ for (const [i, section] of sections.entries()) {
 }
 
 const bridge = location.origin === 'http://127.0.0.1:57937';
-let duty = 0, ready = false, lastPulse = -Infinity;
-let cueInFlight = false;
-let hoverY = null;
-let coil, fieldContact = null, buzz = 0;
-let nextCrack = Infinity, secondCrack = Infinity, nextStrike = Infinity;
-let lastDischarge = -Infinity, largeDischarge = false;
+let twoMice = false, micePaired = false, preferTwoMice = true;
+let inputEpoch = 0, mouseIDs = [null, null], lastInput = -Infinity, fieldSound = false;
+const brushes = ['terrain-dot', 'terrain-dot-2'].map((id, i) => {
+  const row = byId('feedback-row').content.firstElementChild.cloneNode(true);
+  byId('feedback-rows').append(row);
+  const labels = Object.fromEntries(['player-label', 'connection', 'material', 'drag', 'buzz', 'pulse']
+                                     .map(name => [name, row.querySelector('.' + name)]));
+  labels['player-label'].textContent = 'Player ' + (i+1);
+  return {
+    i, row, labels, dot: byId(id), ready:false, duty:0, buzz:0, lastPulse:-Infinity,
+    output:Promise.resolve(), outputEpoch:0, cueInFlight:false, hoverY:null,
+    cursorTarget:null, cursorPosition:null, engaged:false, previous:null, lastStroke:-Infinity, jellyArmed:false,
+    stoneContacts:new Set(), fieldContact:null, nextCrack:Infinity, secondCrack:Infinity,
+    nextStrike:Infinity, lastDischarge:-Infinity, largeDischarge:false,
+  };
+});
+const primary = brushes[0];
+let coil, hoverPointer = null, touchingCursors = false, lastBump = -Infinity;
+const canLockCursor=typeof main.requestPointerLock==='function';
+let lockPending=false, lockStart=null, lockFailed=false, captureActive=false;
 
-function resetDischarges() {
-  nextCrack=secondCrack=nextStrike=Infinity;
-  lastDischarge=-Infinity;
+function cursorLocked() { return document.pointerLockElement===main; }
+
+function visible() { return document.hasFocus() && !document.hidden; }
+function activeBrushes() { return twoMice ? brushes : [primary]; }
+function resetDischarges(brush) {
+  brush.nextCrack=brush.secondCrack=brush.nextStrike=Infinity;
+  brush.lastDischarge=-Infinity;
 }
-let cursorTarget = null, cursorPosition = null;
-let previous = null, lastStroke = -Infinity, jellyArmed = false;
+
 const panel = byId('panel');
 byId('inspect').onclick = () => {
   panel.hidden = !panel.hidden;
   byId('inspect').setAttribute('aria-expanded', String(!panel.hidden));
 };
-if (location.protocol === 'file:') byId('home').hidden = true;
+byId('home').hidden = location.protocol === 'file:';
+byId('device-setup').hidden = !bridge;
+twoMiceButton.hidden = !bridge;
+twoMiceButton.onclick = () => {
+  if(!micePaired) return;
+  preferTwoMice=!twoMice;
+  setInputMode(preferTwoMice);
+};
+
+function showMode() {
+  document.body.classList.toggle('two-mice',twoMice);
+  twoMiceButton.setAttribute('aria-pressed',String(twoMice));
+  updateModeButton();
+  primary.dot.textContent=twoMice ? '1' : '';
+  byId('scroll-hint').textContent=twoMice ?
+      (cursorLocked() ? 'Shared scroll' : 'Click the surface to use both mice') :
+      'Scroll to explore';
+  brushes[1].row.hidden=!twoMice;
+  for(const brush of brushes) brush.labels['player-label'].hidden=!twoMice;
+  byId('connect').hidden=!bridge || twoMice || primary.ready;
+  cursorMode.hidden=!canLockCursor || (!twoMice && !matchMedia('(any-pointer: fine)').matches);
+  cursorMode.textContent=cursorLocked() ? 'Esc to release' : twoMice ? 'Capture mice' : 'Slow cursor';
+  byId('scroll-hint').hidden=lockFailed;
+  byId('capture-error').hidden=!lockFailed;
+}
+
+function updateModeButton() {
+  twoMiceButton.disabled=!micePaired || !canLockCursor;
+  twoMiceButton.title=!canLockCursor ? 'Cursor capture is unavailable in this browser' :
+      micePaired ? '' : 'Assign two mice in Multiplayer Setup';
+}
+
+function sendTerrain(brush, action) {
+  if(!bridge) return Promise.resolve();
+  const epoch=brush.outputEpoch, queued=performance.now();
+  const path=playerPath('terrain/' + action,brush.i);
+  brush.output=brush.output.then(async()=>{
+    if(action!=='stop' && (brush.outputEpoch!==epoch || !visible() || performance.now()-queued>100)) return;
+    brush.ready=(await post(path)).ready;
+  }).catch(()=>{ brush.ready=false; });
+  return brush.output;
+}
 
 async function poll() {
-  if (document.hasFocus() && !document.hidden) {
-    try {
-      const response = await fetch('/terrain/drive/' + duty + '/' + buzz, {method:'POST'});
-      if (!response.ok) throw Error('Disconnected');
-      ready = (await response.json()).ready;
-    } catch { ready = false; }
-    byId('connection').textContent = ready ? 'Mouse connected' : 'Hardware feedback offline';
-    byId('connect').hidden = ready;
+  if(visible()) {
+    const inputFresh=!twoMice || (cursorLocked() && performance.now()-lastInput<150);
+    await Promise.all(activeBrushes().map(brush=>sendTerrain(brush,inputFresh ?
+      'drive/' + brush.duty + '/' + brush.buzz : 'drive/0/0')));
+    for(const brush of activeBrushes())
+      brush.labels.connection.textContent=brush.ready ? 'ESP32 connected' : 'Hardware feedback offline';
+    byId('connect').hidden=twoMice || primary.ready;
   }
   setTimeout(poll,40);
 }
-if (bridge) poll();
 
-function setDuty(value) {
-  duty = Math.round(value);
-  byId('drag').value = duty + '%';
+function setDuty(brush,value) {
+  brush.duty=Math.round(value);
+  brush.labels.drag.value=brush.duty+'%';
 }
-function pulse(label) {
+function pulse(brush,label) {
   demoSound.cue(label);
-  lastPulse = performance.now();
-  byId('pulse').value = label;
-  byId('pulse').classList.add('flash');
-  if (ready && !cueInFlight && !document.hidden && document.hasFocus()) {
-    cueInFlight = true;
-    fetch('/terrain/click',{method:'POST'}).catch(() => {}).finally(() => { cueInFlight = false; });
+  brush.lastPulse=performance.now();
+  brush.labels.pulse.value=label;
+  brush.labels.pulse.classList.add('flash');
+  if(brush.ready && !brush.cueInFlight && visible()) {
+    brush.cueInFlight=true;
+    sendTerrain(brush,'click').finally(()=>{ brush.cueInFlight=false; });
   }
 }
 
@@ -83,11 +144,10 @@ function makeStones() {
     const r=3+n*n*10;
     result.push({x:(col+hash(row,col+201))*spacing,
       y:h+Math.min(h-1,(row+hash(col,row+503))*spacing),
-      vx:0,vy:0,r,angle:n*6,tone:Math.floor(24+n*40),seed:n,
-      contact:false});
+      vx:0,vy:0,r,angle:n*6,tone:Math.floor(24+n*40),seed:n});
   }
   // A loose larger stone close to the metal edge invites a cross-seam stroke.
-  result.push({x:w*.52,y:h+13,r:14,vx:0,vy:0,angle:.7,tone:60,seed:.32,contact:false});
+  result.push({x:w*.52,y:h+13,r:14,vx:0,vy:0,angle:.7,tone:60,seed:.32});
   return result;
 }
 
@@ -106,35 +166,48 @@ function resize() {
   ctx.setTransform(ratio,0,0,ratio,0,0);
   textures=[]; stones=makeStones(); centers=knots(w,h); jelly=makeJelly();
   marks.length=particles.length=flexes.length=0;
-  if(cursorTarget) {
-    cursorPosition=null;
-    setCursorTarget(cursorTarget.x,cursorTarget.y);
+  resetStrokes();
+  if(twoMice && cursorLocked()) {
+    placePair();
+  } else if(primary.cursorTarget) {
+    const {x,y}=primary.cursorTarget;
+    primary.cursorPosition=null;
+    setCursorTarget(primary,x,y);
   }
-  resetStroke(); drawSoon();
+  drawSoon();
 }
-function resetStroke() {
+function resetStroke(brush) {
+  brush.fieldContact=null; setBuzz(brush,0);
+  resetDischarges(brush);
+  brush.previous=null; brush.lastStroke=-Infinity; brush.jellyArmed=false; setDuty(brush,0);
+  brush.stoneContacts.clear();
+}
+function resetStrokes() {
   demoSound.stop();
-  fieldContact=null; setBuzz(0);
-  resetDischarges();
-  previous=null; lastStroke=-Infinity; jellyArmed=false; setDuty(0);
-  for(const stone of stones || []) stone.contact=false;
+  fieldSound=false;
+  for(const brush of brushes) resetStroke(brush);
 }
 function terrainAt(y) { return clamp(Math.floor(y/h),0,sections.length-1); }
 function scrollUpdate() {
   scrollTop=window.scrollY;
-  resetStroke();
-  if(hoverY!==null) byId('material').value=surfaceNames[terrainAt(scrollTop+hoverY)];
+  resetStrokes();
+  if(!cursorLocked()) primary.engaged=false;
+  for(const brush of activeBrushes()) {
+    if(brush.hoverY!==null) brush.labels.material.value=surfaceNames[terrainAt(scrollTop+brush.hoverY)];
+  }
   drawSoon();
 }
 window.addEventListener('scroll',scrollUpdate,{passive:true});
 window.addEventListener('resize',resize);
-window.addEventListener('blur',clearCursor);
-window.addEventListener('pagehide',clearCursor);
-document.addEventListener('visibilitychange',clearCursor);
-document.addEventListener('pointercancel',clearCursor);
-document.addEventListener('pointerup',e=>{ if(e.pointerType==='touch' || e.pointerType==='pen') clearCursor(); });
+window.addEventListener('blur',releasePointer);
+window.addEventListener('pagehide',releasePointer);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) releasePointer(); });
+document.addEventListener('pointercancel',()=>{ if(!twoMice) clearCursor(); });
+document.addEventListener('pointerup',e=>{
+  if(!twoMice && (e.pointerType==='touch' || e.pointerType==='pen')) clearCursor();
+});
 document.documentElement.addEventListener('pointerleave',()=>{
-  if(document.pointerLockElement!==main) clearCursor();
+  if(!twoMice && !cursorLocked()) clearCursor();
 });
 
 function mark(kind,x,y,dx,dy,now) {
@@ -145,16 +218,16 @@ function scatter(x,y,dx,dy,color,life) {
   if(particles.length>=450) particles.shift();
   particles.push({x,y,vx:dx,vy:dy,color,life,total:life,size:.7+Math.random()*1.5});
 }
-function rubStones(x,y,dx,dy) {
+function rubStones(brush,x,y,dx,dy) {
   let contacts=0;
   for(const s of stones) {
     const ax=s.x-x, ay=s.y-y;
-    if(Math.abs(ax)>s.r+9 || Math.abs(ay)>s.r+9) { s.contact=false; continue; }
+    if(Math.abs(ax)>s.r+9 || Math.abs(ay)>s.r+9) { brush.stoneContacts.delete(s); continue; }
     const dist=Math.hypot(ax,ay), overlap=s.r+9-dist;
-    if(overlap<=0) {s.contact=false;continue;}
+    if(overlap<=0) {brush.stoneContacts.delete(s);continue;}
     const nx=dist>0?ax/dist:1, ny=dist>0?ay/dist:0;
-    if(!s.contact && s.r>=10) pulse('Stone');
-    s.contact=true; contacts++;
+    if(!brush.stoneContacts.has(s) && s.r>=10) pulse(brush,'Stone');
+    brush.stoneContacts.add(s); contacts++;
     s.x+=nx*overlap*.7; s.y+=ny*overlap*.7;
     s.vx=clamp(s.vx*.5+nx*overlap*6+dx*8,-240,240);
     s.vy=clamp(s.vy*.5+ny*overlap*6+dy*8,-240,240);
@@ -191,10 +264,10 @@ function stretch(x,y,dx,dy) {
   jelly.awake=true;
   return peak;
 }
-function stroke(x,y,dx,dy,now) {
+function stroke(brush,x,y,dx,dy,now) {
   const kind=terrainAt(y), local=y-kind*h;
   const len=Math.hypot(dx,dy);
-  const hits=rubStones(x,y,dx,dy);
+  const hits=rubStones(brush,x,y,dx,dy);
   let drag=0;
   switch(kind) {
     case 0:
@@ -212,7 +285,7 @@ function stroke(x,y,dx,dy,now) {
       drag=3+5*Math.abs(dy-dx*slope)/(len*Math.hypot(1,slope));
       for(const [cx,cy] of centers) {
         const radius=(px,py)=>Math.hypot((px-cx)/46,(py-cy)/17);
-        if(radius(x,local)<=1 && radius(x-dx,local-dy)>1) pulse('Knot');
+        if(radius(x,local)<=1 && radius(x-dx,local-dy)>1) pulse(brush,'Knot');
       }
       scatter(x,y,dx*5+12,dy*.5+slope*dx*5,'#f3cd91',.65);
       break;
@@ -221,144 +294,347 @@ function stroke(x,y,dx,dy,now) {
       const phase=ribCoordinate(x,local);
       drag=3+9*ribHeight(phase);
       if(Math.floor(phase)!==Math.floor(ribCoordinate(x-dx,local-dy))) {
-        flexes.push({crest:Math.round(phase),y:local,born:now}); pulse('Rib');
+        flexes.push({crest:Math.round(phase),y:local,born:now}); pulse(brush,'Rib');
       }
       break;
     }
     case 5: {
       const extension=stretch(x,local,dx,dy);
-      if(jellyArmed && previous && dx*previous.dx+dy*previous.dy<0) {
-        pulse('Rebound'); jellyArmed=false;
+      if(brush.jellyArmed && brush.previous && dx*brush.previous.dx+dy*brush.previous.dy<0) {
+        pulse(brush,'Rebound'); brush.jellyArmed=false;
       }
-      if(extension>16) jellyArmed=true;
+      if(extension>16) brush.jellyArmed=true;
       drag=4+10*Math.min(1,extension/28);
       break;
     }
   }
-  if(kind!==5) jellyArmed=false;
+  if(kind!==5) brush.jellyArmed=false;
   return drag;
 }
 
-function setBuzz(value) {
-  if(buzz===value) return;
-  buzz=value; byId('buzz').value=value+'%';
+function setBuzz(brush,value) {
+  if(brush.buzz===value) return;
+  brush.buzz=value; brush.labels.buzz.value=value+'%';
 }
 
-function samplePointer(x,screenY,now) {
-  hoverY=screenY;
+function samplePointer(brush,x,screenY,now) {
+  brush.hoverY=screenY;
   const y=screenY+window.scrollY;
   const kind=terrainAt(y);
-  byId('material').value=surfaceNames[kind];
+  brush.labels.material.value=surfaceNames[kind];
   if(kind===electricFieldIndex) {
     const localY=y-kind*h;
     const distance=Math.hypot(x-coil.x,localY-coil.y);
-    fieldContact={x,y:localY,strength:fieldStrength(distance,coil.buzzRadius)};
-  } else fieldContact=null;
-  const strength=fieldContact?.strength || 0;
+    brush.fieldContact={x,y:localY,strength:fieldStrength(distance,coil.buzzRadius)};
+  } else brush.fieldContact=null;
+  const strength=brush.fieldContact?.strength || 0;
   if(strength>0) {
-    if(nextCrack===Infinity) {
-      nextCrack=now+2500+Math.random()*3000;
-      nextStrike=now+10000+Math.random()*10000;
+    if(brush.nextCrack===Infinity) {
+      brush.nextCrack=now+2500+Math.random()*3000;
+      brush.nextStrike=now+10000+Math.random()*10000;
     }
-  } else resetDischarges();
-  setBuzz(strength>0 ? Math.round(25+65*strength) : 0);
+  } else resetDischarges(brush);
+  setBuzz(brush,strength>0 ? Math.round(25+65*strength) : 0);
   // The electric field holds by position, even after the pointer stops.
-  if(fieldContact) demoSound.motion('Field',strength,true);
-  if(fieldContact) setDuty(strength>0 ? 15+25*strength**1.6 : 0);
-  if(!previous || previous.scroll!==window.scrollY) {
-    previous={x,y,dx:0,dy:0,scroll:window.scrollY}; return;
+  if(brush.fieldContact) setDuty(brush,strength>0 ? 15+25*strength**1.6 : 0);
+  if(!brush.previous || brush.previous.scroll!==window.scrollY) {
+    brush.previous={x,y,dx:0,dy:0,scroll:window.scrollY}; return;
   }
-  const dx=x-previous.x,dy=y-previous.y,len=Math.hypot(dx,dy);
+  const dx=x-brush.previous.x,dy=y-brush.previous.y,len=Math.hypot(dx,dy);
   if(len<.2) return;
   const steps=Math.ceil(len/8);
   let drag=0;
   for(let i=1;i<=steps;i++) {
-    drag=stroke(previous.x+dx*i/steps,previous.y+dy*i/steps,dx/steps,dy/steps,now);
+    drag=stroke(brush,brush.previous.x+dx*i/steps,brush.previous.y+dy*i/steps,dx/steps,dy/steps,now);
   }
-  previous={x,y,dx,dy,scroll:window.scrollY};
-  if(!fieldContact) {
-    setDuty(drag);
-    const speed=len/Math.max(8,Math.min(50,now-lastStroke));
-    demoSound.motion(surfaceNames[kind],Math.min(1,speed*.65)*(.65+Math.min(1,drag/15)*.35));
+  brush.previous={x,y,dx,dy,scroll:window.scrollY};
+  if(!brush.fieldContact) {
+    setDuty(brush,drag);
+    const speed=len/Math.max(8,Math.min(50,now-brush.lastStroke));
+    if(!fieldSound) demoSound.motion(surfaceNames[kind],Math.min(1,speed*.65)*(.65+Math.min(1,drag/15)*.35));
   }
-  lastStroke=now;
+  brush.lastStroke=now;
+}
+
+function clearBrush(brush) {
+  brush.hoverY=null;
+  brush.engaged=false;
+  brush.cursorTarget=brush.cursorPosition=null;
+  brush.dot.hidden=true;
+  resetStroke(brush);
 }
 
 function clearCursor() {
-  if(hoverY===null && !cursorTarget) return;
-  hoverY=null;
-  cursorTarget=cursorPosition=null;
-  dot.hidden=true;
+  hoverPointer=null;
+  if(primary.hoverY===null && !primary.cursorTarget) return;
+  clearBrush(primary);
+  demoSound.stop();
+  fieldSound=false;
   main.classList.remove('dot-active');
-  resetStroke(); drawSoon();
+  drawSoon();
 }
 
-function setCursorTarget(x,y) {
-  const top=header.offsetHeight;
-  const bottom=Math.max(top,canvas.clientHeight-footer.offsetHeight-1);
-  cursorTarget={x:clamp(x,0,w-1),y:clamp(y,top,bottom)};
-  cursorPosition ||= {...cursorTarget};
+function releaseCursors() {
+  inputEpoch++;
+  hoverPointer=null;
+  touchingCursors=false;
+  lastBump=lastInput=-Infinity;
+  for(const brush of activeBrushes()) {
+    clearBrush(brush);
+    brush.outputEpoch++;
+    sendTerrain(brush,'stop');
+  }
+  demoSound.stop();
+  fieldSound=false;
+  main.classList.remove('dot-active');
+  drawSoon();
+}
+
+function releasePointer() {
+  lockPending=false;
+  lockStart=null;
+  captureActive=false;
+  if(cursorLocked()) document.exitPointerLock();
+  releaseCursors();
+}
+
+function boundCursor(x,y) {
+  const inset=twoMice ? cursorDiameter/2 : 0;
+  const side=Math.min(inset,(w-1)/2);
+  const top=Math.min(header.offsetHeight+inset,canvas.clientHeight/2);
+  const bottom=Math.max(top,canvas.clientHeight-footer.offsetHeight-inset-1);
+  return {x:clamp(x,side,w-1-side),y:clamp(y,top,bottom)};
+}
+
+function setCursorTarget(brush,x,y) {
+  brush.cursorTarget=boundCursor(x,y);
+  brush.cursorPosition ||= {...brush.cursorTarget};
   main.classList.add('dot-active');
   drawSoon();
 }
 
-function moveDot(now,dt) {
-  if(!cursorTarget) return false;
-  const dx=cursorTarget.x-cursorPosition.x, dy=cursorTarget.y-cursorPosition.y;
-  const moving=Math.hypot(dx,dy)>.3;
-  const ease=moving ? 1-Math.exp(-dt/cursorResponse) : 1;
-  cursorPosition.x+=dx*ease;
-  cursorPosition.y+=dy*ease;
-  dot.style.transform=`translate3d(${cursorPosition.x}px,${cursorPosition.y}px,0)`;
-  dot.hidden=false;
-  samplePointer(cursorPosition.x,cursorPosition.y,now);
+function placePair() {
+  touchingCursors=false;
+  const offset=Math.max(w*.12,cursorDiameter/2+1);
+  for(const brush of brushes) {
+    clearBrush(brush);
+    setCursorTarget(brush,w/2+(brush.i===0 ? -offset : offset),canvas.clientHeight/2);
+  }
+}
+
+// Sweep the circles in relative coordinates so a fast stroke can't skip contact.
+function collisionTime(a,b,nextA,nextB) {
+  const x=b.x-a.x, y=b.y-a.y;
+  const dx=nextB.x-b.x-(nextA.x-a.x), dy=nextB.y-b.y-(nextA.y-a.y);
+  const approaching=-(x*dx+y*dy);
+  if(approaching<=0) return null;
+  const gap=Math.max(0,x*x+y*y-cursorDiameter**2);
+  const discriminant=approaching**2-(dx*dx+dy*dy)*gap;
+  if(discriminant<0) return null;
+  const time=gap/(approaching+Math.sqrt(discriminant));
+  return time<=1 ? time : null;
+}
+
+// Move the pair together so reaching a viewport edge never squeezes the dots.
+function shiftPair(points,dx,dy) {
+  let scale=1;
+  for(const p of points) {
+    const bounded=boundCursor(p.x+dx,p.y+dy);
+    if(dx) scale=Math.min(scale,(bounded.x-p.x)/dx);
+    if(dy) scale=Math.min(scale,(bounded.y-p.y)/dy);
+  }
+  scale=Math.max(0,scale);
+  return points.map(p=>({x:p.x+dx*scale,y:p.y+dy*scale}));
+}
+
+function resolveContact(positions,now) {
+  const [first,second]=brushes;
+  const a=first.cursorPosition, b=second.cursorPosition;
+  if(!a || !b) return;
+  const time=collisionTime(a,b,...positions);
+  if(time!==null) {
+    const contacts=[a,b].map((p,i)=>({
+      x:p.x+(positions[i].x-p.x)*time,
+      y:p.y+(positions[i].y-p.y)*time,
+    }));
+    const nx=(contacts[1].x-contacts[0].x)/cursorDiameter;
+    const ny=(contacts[1].y-contacts[0].y)/cursorDiameter;
+    // Use the full remaining stroke for the push before rebasing the targets.
+    let push=0;
+    const slides=contacts.map((p,i)=>{
+      const dx=positions[i].x-p.x, dy=positions[i].y-p.y;
+      const normal=dx*nx+dy*ny;
+      const inward=i===0 ? Math.max(0,normal) : Math.min(0,normal);
+      const target=brushes[i].cursorTarget;
+      const remaining=(target.x-p.x)*nx+(target.y-p.y)*ny;
+      push+=i===0 ? Math.max(0,remaining) : Math.min(0,remaining);
+      return boundCursor(p.x+dx-inward*nx,p.y+dy-inward*ny);
+    });
+    // At a viewport edge, clamping the slide can force the dots back together.
+    const projectedGap=(slides[1].x-slides[0].x)*nx+(slides[1].y-slides[0].y)*ny;
+    const allowed=projectedGap>=cursorDiameter-1e-6 ? slides : contacts;
+    const nudge=clamp(push*pushTransfer,-maxPushPerFrame,maxPushPerFrame);
+    const pushed=nudge ? shiftPair(allowed,nudge*nx,nudge*ny) : allowed;
+    for(const brush of brushes) positions[brush.i]=brush.cursorTarget=pushed[brush.i];
+    if(!touchingCursors && now-lastBump>=180) {
+      lastBump=now;
+      for(const brush of brushes) pulse(brush,'Bump');
+    }
+    touchingCursors=true;
+  } else if(Math.hypot(positions[1].x-positions[0].x,positions[1].y-positions[0].y)>cursorDiameter+2) {
+    touchingCursors=false;
+  }
+}
+
+function stepCursors(active,now,dt) {
+  if(twoMice && !cursorLocked()) return false;
+  const positions=active.map(brush=>{
+    if(!brush.cursorTarget) return null;
+    const {x,y}=brush.cursorPosition;
+    const dx=brush.cursorTarget.x-x, dy=brush.cursorTarget.y-y;
+    const ease=Math.hypot(dx,dy)>.3 ? 1-Math.exp(-dt/cursorResponse) : 1;
+    return {x:x+dx*ease,y:y+dy*ease};
+  });
+  if(twoMice && positions.every(Boolean)) resolveContact(positions,now);
+  let moving=false;
+  for(const brush of active) {
+    const position=positions[brush.i];
+    if(!position) continue;
+    const {x,y}=position;
+    brush.cursorPosition=position;
+    brush.dot.style.transform=`translate3d(${x}px,${y}px,0)`;
+    brush.dot.hidden=false;
+    if(brush.engaged) samplePointer(brush,x,y,now);
+    moving ||= x!==brush.cursorTarget.x || y!==brush.cursorTarget.y;
+  }
   return moving;
 }
 
 function pointerMove(e) {
-  if(!e.isPrimary || document.hidden) return;
-  if(document.pointerLockElement===main) {
+  if(twoMice || !e.isPrimary || !visible()) return;
+  if(cursorLocked()) {
     if(e.pointerType!=='mouse') return;
-    const target=cursorTarget || {x:w/2,y:canvas.clientHeight/2};
-    setCursorTarget(target.x+e.movementX*slowCursorGain,target.y+e.movementY*slowCursorGain);
+    const target=primary.cursorTarget || {x:w/2,y:canvas.clientHeight/2};
+    setCursorTarget(primary,target.x+e.movementX*slowCursorGain,target.y+e.movementY*slowCursorGain);
   } else if(!main.contains(e.target)) {
     clearCursor();
+  } else if(e.pointerType==='mouse') {
+    const target=primary.cursorTarget;
+    const x=e.clientX, y=e.clientY;
+    primary.engaged=true;
+    if(hoverPointer && target) {
+      setCursorTarget(primary,target.x+(x-hoverPointer.x)*hoverCursorGain,
+                             target.y+(y-hoverPointer.y)*hoverCursorGain);
+    } else setCursorTarget(primary,x,y);
+    hoverPointer={x,y};
   } else {
-    if(cursorTarget) clearCursor();
-    samplePointer(e.clientX,e.clientY,performance.now()); drawSoon();
+    if(primary.cursorTarget) clearCursor();
+    samplePointer(primary,e.clientX,e.clientY,performance.now()); drawSoon();
   }
 }
 document.addEventListener('pointermove',pointerMove);
 
-if(main.requestPointerLock && matchMedia('(any-pointer: fine)').matches) {
-  cursorMode.hidden=false;
-  let lockStart = null;
-  function lockCursor(start = null) {
-    lockStart=start;
-    main.requestPointerLock()?.catch(()=>{ lockStart=null; });
+function lockError() {
+  if(!lockPending) return;
+  lockPending=false;
+  lockStart=null;
+  lockFailed=true;
+  showMode();
+}
+function lockCursor(start = null) {
+  if(!canLockCursor || lockPending || document.pointerLockElement) return;
+  lockStart=start;
+  lockPending=true;
+  lockFailed=false;
+  showMode();
+  try {
+    main.requestPointerLock()?.catch(lockError);
+  } catch {
+    lockError();
   }
-  cursorMode.onclick=()=>{
-    if(document.pointerLockElement===main) document.exitPointerLock();
-    else lockCursor();
-  };
-  main.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='mouse' && e.button===0 && !document.pointerLockElement) {
-      lockCursor({x:e.clientX,y:e.clientY});
+}
+
+cursorMode.onclick=()=>{
+  if(cursorLocked()) releasePointer();
+  else lockCursor();
+};
+main.addEventListener('click',e=>{
+  if((!e.pointerType || e.pointerType==='mouse') && e.button===0) lockCursor({x:e.clientX,y:e.clientY});
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && cursorLocked()) releasePointer();
+});
+document.addEventListener('pointerlockerror',lockError);
+document.addEventListener('pointerlockchange',()=>{
+  if(cursorLocked()) {
+    if(!lockPending || !visible()) {
+      releasePointer();
+      return;
     }
-  });
-  document.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && document.pointerLockElement===main) document.exitPointerLock();
-  });
-  document.addEventListener('pointerlockchange',()=>{
-    const locked=document.pointerLockElement===main;
-    cursorMode.textContent=locked ? 'Esc to release' : 'Slow cursor';
-    if(locked) {
+    lockPending=false;
+    captureActive=true;
+    releaseCursors();
+    if(twoMice) {
+      placePair();
+    } else {
       const start=lockStart || {x:w/2,y:canvas.clientHeight/2};
-      setCursorTarget(start.x,start.y);
-      resetStroke();
-    } else clearCursor();
+      primary.engaged=true;
+      setCursorTarget(primary,start.x,start.y);
+    }
     lockStart=null;
-  });
+  } else if(captureActive) {
+    captureActive=false;
+    releaseCursors();
+  }
+  showMode();
+});
+
+function setInputMode(enabled) {
+  releasePointer();
+  twoMice=enabled;
+  lockFailed=false;
+  showMode();
+}
+
+async function pollMice() {
+  let seenEpoch=-1;
+  while(true) {
+    if(visible()) {
+      const ticket=inputEpoch, reset=ticket!==seenEpoch;
+      try {
+        const state=await post('/players/input' + (reset ? '/reset' : ''));
+        if(visible() && ticket===inputEpoch) {
+          const paired=state.status==='ready' && state.players.every(Boolean);
+          const reassigned=state.players.some((id,i)=>id!==mouseIDs[i]);
+          mouseIDs=state.players;
+          if(paired!==micePaired) {
+            micePaired=paired;
+            updateModeButton();
+          }
+          const enabled=preferTwoMice && micePaired && canLockCursor;
+          if(enabled!==twoMice || (enabled && reassigned)) setInputMode(enabled);
+          else if(twoMice && cursorLocked()) {
+            lastInput=performance.now();
+            for(const brush of brushes) {
+              const delta=reset ? null : state.motion[brush.i];
+              if(!delta) continue;
+              brush.engaged=true;
+              const target=brush.cursorTarget;
+              setCursorTarget(brush,target.x+delta[0]*dualCursorGain,target.y+delta[1]*dualCursorGain);
+            }
+          }
+          seenEpoch=ticket;
+        }
+      } catch {
+        if(ticket===inputEpoch) {
+          micePaired=false;
+          if(twoMice) setInputMode(false);
+          else updateModeButton();
+        }
+      }
+    }
+    await new Promise(resolve=>setTimeout(resolve,twoMice && cursorLocked() ? 12 : 160));
+  }
 }
 
 function line(x,y,ex,ey,color,width) {
@@ -535,23 +811,23 @@ function drawFlexes(now) {
   }
 }
 
-function updateDischarges(now) {
+function updateDischarges(brush,now) {
   if(document.hidden || !document.hasFocus()) return;
-  if(now>=nextStrike) {
+  if(now>=brush.nextStrike) {
     demoSound.cue('LightningStrike');
-    lastDischarge=now;
-    largeDischarge=true;
-    nextStrike=now+10000+Math.random()*10000;
-    nextCrack=Math.max(nextCrack,now+500);
-    secondCrack=Infinity;
-  } else if(now>=nextCrack || now>=secondCrack) {
+    brush.lastDischarge=now;
+    brush.largeDischarge=true;
+    brush.nextStrike=now+10000+Math.random()*10000;
+    brush.nextCrack=Math.max(brush.nextCrack,now+500);
+    brush.secondCrack=Infinity;
+  } else if(now>=brush.nextCrack || now>=brush.secondCrack) {
     demoSound.cue('Lightning');
-    lastDischarge=now;
-    largeDischarge=false;
-    if(now>=secondCrack) secondCrack=Infinity;
-    if(now>=nextCrack) {
-      nextCrack=now+2500+Math.random()*3000;
-      if(Math.random()<.22) secondCrack=now+85;
+    brush.lastDischarge=now;
+    brush.largeDischarge=false;
+    if(now>=brush.secondCrack) brush.secondCrack=Infinity;
+    if(now>=brush.nextCrack) {
+      brush.nextCrack=now+2500+Math.random()*3000;
+      if(Math.random()<.22) brush.secondCrack=now+85;
     }
   }
 }
@@ -560,16 +836,23 @@ function draw(now) {
   frame=0;
   const dt=clamp((now-lastFrame)/1000,.001,.04);
   lastFrame=now;
-  const dotMoving=moveDot(now,dt);
-  if(now-lastStroke>110 && (jellyArmed || (duty && !fieldContact))) {
-    if(jellyArmed) pulse('Rebound');
-    jellyArmed=false; setDuty(0);
-  }
-  if(now-lastPulse>150) byId('pulse').classList.remove('flash');
+  const active=activeBrushes();
+  const dotMoving=stepCursors(active,now,dt);
   const first=terrainAt(scrollTop), last=terrainAt(scrollTop+canvas.clientHeight-.1);
   const current=terrainAt(scrollTop+h*.5);
   [...nav.children].forEach((a,i)=>a.setAttribute('aria-current',String(i===current)));
-  if(hoverY===null) byId('material').value=surfaceNames[current];
+  for(const brush of active) {
+    if(now-brush.lastStroke>110 && (brush.jellyArmed || (brush.duty && !brush.fieldContact))) {
+      if(brush.jellyArmed) pulse(brush,'Rebound');
+      brush.jellyArmed=false; setDuty(brush,0);
+    }
+    if(now-brush.lastPulse>150) brush.labels.pulse.classList.remove('flash');
+    if(brush.hoverY===null) brush.labels.material.value=surfaceNames[current];
+  }
+  const strongestField=Math.max(...active.map(brush=>brush.fieldContact?.strength || 0));
+  if(strongestField) demoSound.motion('Field',strongestField,true);
+  else if(fieldSound) demoSound.stop();
+  fieldSound=strongestField>0;
   ctx.save(); ctx.translate(0,-scrollTop);
   for(let k=first;k<=last;k++) {
     textures[k] ||= k===electricFieldIndex ? makeCoilPlate(w,h,coil) : makeTexture(k,w,h);
@@ -580,14 +863,22 @@ function draw(now) {
   tickJelly(dt);
   if(first<=5 && last>=5 && jelly.awake) drawJelly();
   if(last===electricFieldIndex) {
-    updateDischarges(now);
     ctx.translate(0,h*electricFieldIndex);
-    const fade=largeDischarge ? 300 : 180;
-    const flash=Math.max(0,1-(now-lastDischarge)/fade)**2;
-    drawElectricity(ctx,coil,fieldContact,now/1000,flash,largeDischarge);
+    const contacts=active.filter(brush=>brush.fieldContact?.strength>0).map(brush=>{
+      updateDischarges(brush,now);
+      const fade=brush.largeDischarge ? 300 : 180;
+      return {...brush.fieldContact,flash:Math.max(0,1-(now-brush.lastDischarge)/fade)**2,
+              largeDischarge:brush.largeDischarge};
+    });
+    drawElectricity(ctx,coil,contacts,now/1000);
   }
   ctx.restore();
   if(last===electricFieldIndex || dotMoving || rolling || marks.length || particles.length || flexes.length || jelly.awake ||
-      duty || now-lastPulse<180) drawSoon();
+      active.some(brush=>brush.duty || brush.jellyArmed || now-brush.lastPulse<180)) drawSoon();
 }
 resize();
+showMode();
+if(bridge) {
+  poll();
+  pollMice();
+}

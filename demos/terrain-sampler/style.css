@@ -29,7 +29,7 @@ main.dot-active {
   cursor:none;
 }
 
-#terrain-dot {
+.terrain-dot {
   position:fixed;
   top:-7px;
   left:-7px;
@@ -131,16 +131,27 @@ footer {
   bottom:0;
   border-top:1px solid #d2e4df44;
   gap:8px;
+  flex-wrap:wrap;
 }
 
 .hint {
   color:#c2cfc6;
 }
 
-#cursor-mode, #sound {
+#cursor-mode, #twoMice, #sound {
   padding:4px 8px;
   font-size:.82rem;
   white-space:nowrap;
+}
+
+#twoMice[aria-pressed=true] {
+  background:#e3f4bc;
+  color:#13231b;
+  border-color:#e3f4bc;
+}
+#twoMice:disabled {
+  opacity:.55;
+  cursor:default;
 }
 
 nav {
@@ -183,7 +194,7 @@ aside {
   font:14px/1.8 ui-monospace,monospace;
 }
 
-aside div {
+.brush-feedback > div {
   display:flex;
   justify-content:space-between;
 }
@@ -198,7 +209,7 @@ output {
   color:#e3f4bc;
 }
 
-#pulse.flash {
+.pulse.flash {
   background:#e3f4bc;
   color:#13231b;
 }
@@ -211,6 +222,7 @@ output {
   .tools,.brand {
     gap:8px;
   }
+  .footer-tools { gap:8px; flex-wrap:wrap; justify-content:center; }
   nav {
     gap:2px;
   }
@@ -235,4 +247,36 @@ output {
   nav { max-width:100%; }
   nav a { padding-inline:3px; text-align:center; }
   #electric-field>div { bottom:20%; }
+}
+
+
+#panel {
+  max-height:calc(100dvh - 150px);
+  overflow:auto;
+}
+#panel a {
+  display:block;
+  margin-top:6px;
+}
+[hidden] {
+  display:none !important;
+}
+.brush-feedback + .brush-feedback:not([hidden]) {
+  margin-top:12px;
+  padding-top:8px;
+  border-top:1px solid #58685f;
+}
+body.two-mice .terrain-dot {
+  top:-10px;
+  left:-10px;
+  width:20px;
+  height:20px;
+  display:grid;
+  place-items:center;
+  color:#13231b;
+  font:bold 11px/1 system-ui,sans-serif;
+}
+#terrain-dot-2 {
+  background:#ffc18a;
+  box-shadow:0 0 0 2px #ffc18a66,0 2px 8px #101d1c90;
 }

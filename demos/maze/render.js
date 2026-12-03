@@ -20,7 +20,7 @@ class BoardView {
     // landscape board on portrait displays rather than squashing the turns.
     const sx = width / BOARD_WIDTH, sy = height / BOARD_HEIGHT;
     const similarAspect = Math.max(sx, sy) <= 1.35 * Math.min(sx, sy);
-    this.scale = similarAspect ? Math.min(sx, sy) : Math.max(sx, sy);
+    this.scale = maze.simultaneous || similarAspect ? Math.min(sx, sy) : Math.max(sx, sy);
     const camera = (position, space, visible) =>
         visible >= space ? (space - visible) / 2 : clamp(position - visible / 2, 0, space - visible);
     const left = camera(maze.puck.x, BOARD_WIDTH, width / this.scale);
@@ -264,8 +264,9 @@ class BoardView {
       c.stroke();
       this.line(pole + .17, y - 1.52, pole + .17, y - 1.18, '#fff5cb', .1);
     }
-    if (maze.zap && maze.time - maze.zap.at < .34) {
-      const {x, y} = maze.zap, t = (maze.time - maze.zap.at) * 8;
+    for (const {zap} of maze.pucks) {
+      if (!zap || maze.time - zap.at >= .34) continue;
+      const {x, y, at} = zap, t = (maze.time - at) * 8;
       c.strokeStyle = '#ffe688';
       c.lineWidth = .1;
       c.beginPath();
@@ -325,7 +326,7 @@ class BoardView {
     }
     c.save();
     c.translate(p.x, p.y);
-    if (i === maze.active) {
+    if (maze.simultaneous || i === maze.active) {
       c.strokeStyle = color;
       c.lineWidth = .065;
       c.beginPath();

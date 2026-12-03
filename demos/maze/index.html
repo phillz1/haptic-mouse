@@ -18,16 +18,17 @@
     <p id="record"></p><p id="controls"></p><a href="/" id="home">All demos</a>
   </div></details>
 </header>
-<div class="field"><canvas id="board" width="1200" height="600" tabindex="0" aria-label="Maze board. Click to steer, Escape to pause, or Tab to switch travelers in co-op."></canvas>
+<div class="field"><canvas id="board" width="1200" height="600" tabindex="0" aria-label="Maze board"></canvas>
   <p id="finishTip" role="status" hidden>Guide Sprig to the checkered finish.</p>
   <output id="countdown" aria-label="Shutter countdown" hidden></output>
 </div>
 <footer>
   <div class="actions"><button id="play">Start room</button><button id="restart">Restart</button><button id="precision" hidden>Precision replay</button><button id="next" hidden>Next room</button></div>
   <strong id="active">Sprig</strong><span id="surface"></span><span id="drive"></span><span id="warning"></span><span id="stats"></span><span role="status" id="message"></span>
+  <div class="actions" id="coopControls" hidden><button id="twoMice" type="button" aria-pressed="false">Two mice</button><a href="/#multiplayer-setup">Device setup</a></div>
   <span id="keys">Esc · pause</span>
 </footer>
 </main>
 <script src="../sound.js"></script>
-<script src="rooms.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="game.js"></script>
+<script src="rooms.js"></script><script src="engine.js"></script><script src="render.js"></script><script src="../../web/players.js"></script><script src="game.js"></script>
 </html>

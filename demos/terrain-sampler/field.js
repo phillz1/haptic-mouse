@@ -80,8 +80,8 @@ function discharge(c,x,y,ex,ey,time,seed,power) {
   c.globalAlpha=1;
 }
 
-function drawElectricity(c,coil,contact,seconds,flash,largeDischarge) {
-  const r=coil.radius, strength=contact?.strength || 0;
+function drawElectricity(c,coil,contacts,seconds) {
+  const r=coil.radius, strength=Math.max(0,...contacts.map(contact=>contact.strength));
   c.save(); c.translate(coil.x,coil.y); c.globalCompositeOperation='lighter';
   glow(c,0,0,r*(.32+.18*strength),'#685cba5c','#35206300');
   for(let i=0;i<5;i++){
@@ -90,7 +90,8 @@ function drawElectricity(c,coil,contact,seconds,flash,largeDischarge) {
     const ax=Math.cos(angle), ay=Math.sin(angle);
     discharge(c,ax*r*.09,ay*r*.09,ax*reach,ay*reach,seconds,i*91,.44+.18*Math.sin(seconds*2+i));
   }
-  if(strength>0){
+  for(const contact of contacts){
+    const {strength,flash,largeDischarge}=contact;
     const x=contact.x-coil.x,y=contact.y-coil.y;
     const angle=Math.atan2(y,x), halo=9+strength*18;
     if(flash>0){

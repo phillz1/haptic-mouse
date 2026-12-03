@@ -90,6 +90,9 @@ class Maze {
                                    onFrost: false,
                                    onClock: false,
                                    contact: false,
+                                   surfaceDrag: 0,
+                                   lastPush: -1,
+                                   zap: null,
                                    trail: []
                                  }));
     this.active = 0;
@@ -99,8 +102,7 @@ class Maze {
     this.open = new Set();
     this.latched = new Set();
     this.grooves = new Map();
-    this.surfaceDrag = 0;
-    this.lastPush = -1;
+    this.simultaneous = false;
     this.zap = null;
     this.race = null;
     this.updateGates();
@@ -109,12 +111,19 @@ class Maze {
     return this.pucks[this.active];
   }
   get drag() {
-    const age = this.time - this.puck.frozenUntil;
+    return this.dragFor(this.active);
+  }
+  dragFor(player) {
+    const p = this.pucks[player];
+    const age = this.time - p.frozenUntil;
     const thaw = age >= 0 && age < THAW_SECONDS ? Math.ceil(9 * (1 - age / THAW_SECONDS)) : 0;
-    return Math.min(24, this.surfaceDrag + thaw);
+    return Math.min(24, p.surfaceDrag + thaw);
   }
   get buzz() {
-    const p = this.puck;
+    return this.buzzFor(this.active);
+  }
+  buzzFor(player) {
+    const p = this.pucks[player];
     if (this.done || this.time < Math.max(p.blockedUntil,p.frozenUntil)) return 0;
     // Clearance from the traveler's rim to the same live edge used for drawing.
     const range = 1.8;
@@ -131,22 +140,24 @@ class Maze {
       if (this.room[name]?.some(r => within(x, y, r))) return name;
     return 'dry';
   }
-  stopMotion() {
-    this.surfaceDrag = 0;
-    this.puck.vx = this.puck.vy = 0;
+  stopMotion(player = this.active) {
+    const p = this.pucks[player];
+    p.surfaceDrag = 0;
+    p.vx = p.vy = 0;
   }
   swap() {
-    if (this.pucks.length < 2 || this.done) return;
+    if (this.simultaneous || this.pucks.length < 2 || this.done) return;
     this.stopMotion();
     this.active = 1 - this.active;
     this.stopMotion();
     this.cue('stop');
   }
-  updateRace() {
+  updateRace(player = this.active) {
     const timer = this.room.timer;
     if (!timer || this.latched.has(timer.gate)) return;
-    const entered = near(this.puck, timer.pad) && !this.puck.onClock;
-    this.puck.onClock = near(this.puck, timer.pad);
+    const p = this.pucks[player];
+    const entered = near(p, timer.pad) && !p.onClock;
+    p.onClock = near(p, timer.pad);
     if (this.race) {
       const runner = this.pucks[this.race.runner];
       if (this.time >= this.race.deadline) {
@@ -157,8 +168,8 @@ class Maze {
         this.race = null;
         this.cue('shutterCleared');
       }
-    } else if (entered && this.time >= this.puck.blockedUntil) {
-      this.race = {runner: this.active, deadline: this.time + timer.seconds};
+    } else if (entered && this.time >= p.blockedUntil) {
+      this.race = {runner: player, deadline: this.time + timer.seconds};
       this.cue('countdown');
     }
   }
@@ -180,8 +191,8 @@ class Maze {
         this.cue(wasOpen ? 'gateClosed' : 'gateOpened');
     }
   }
-  slide(dx, dy) {
-    const p = this.puck;
+  slide(player, dx, dy) {
+    const p = this.pucks[player];
     let touching = false;
     const solids = this.walls.concat((this.room.gates || []).filter(g => !this.open.has(g[4])));
     for (let n = 0; n < 3 && Math.hypot(dx, dy) > EPS; n++) {
@@ -204,14 +215,14 @@ class Maze {
       p.y += dy * t;
       if (live) {
         this.contacts++;
-        this.zap = {x: p.x, y: p.y, at: this.time};
-        if (this.race?.runner === this.active) this.race = null;
+        this.zap = p.zap = {x: p.x, y: p.y, at: this.time};
+        if (this.race?.runner === player) this.race = null;
         [p.x, p.y] = p.checkpoint;
         p.blockedUntil = this.time + .35;
         p.contact = false;
         p.trail = [];
-        this.stopMotion();
-        this.cue('zap');
+        this.stopMotion(player);
+        this.cue('zap', player);
         this.updateGates();
         return 'zap';
       }
@@ -224,7 +235,7 @@ class Maze {
     }
     if (touching && !p.contact) {
       this.contacts++;
-      this.cue('wall');
+      this.cue('wall', player);
     }
     if (touching)
       p.contact = true;
@@ -235,8 +246,11 @@ class Maze {
   grooveKey(x, y) {
     return Math.floor(x * 3) + ':' + Math.floor(y * 3);
   }
-  move(dx, dy, inertia = false) {
-    const p = this.puck;
+  move(dx, dy) {
+    this.movePlayer(this.active, dx, dy);
+  }
+  movePlayer(player, dx, dy, inertia = false) {
+    const p = this.pucks[player];
     if (this.done || this.time < Math.max(p.frozenUntil, p.blockedUntil)) return;
     const distance = Math.hypot(dx, dy);
     if (!distance) return;
@@ -257,10 +271,10 @@ class Maze {
         this.grooves.set(this.grooveKey(p.x, p.y), {x: p.x, y: p.y, at: this.time});
       }
       scale *= clamp(.5 + (this.time - p.frozenUntil) / (2 * THAW_SECONDS), .5, 1);
-      const result = this.slide(dx * scale, dy * scale);
+      const result = this.slide(player, dx * scale, dy * scale);
       if (result === 'zap') return;
-      this.surfaceDrag = result === 'wall' ? 15 : drag;
-      this.lastPush = this.time;
+      p.surfaceDrag = result === 'wall' ? 15 : drag;
+      p.lastPush = this.time;
       const next = this.terrain(p.x, p.y);
       if (next === 'ice') {
         if (!inertia) {
@@ -276,8 +290,8 @@ class Maze {
       if (next === 'frost' && !p.onFrost) {
         p.onFrost = true;
         p.frozenUntil = this.time + FREEZE_SECONDS;
-        this.stopMotion();
-        this.cue('freeze');
+        this.stopMotion(player);
+        this.cue('freeze', player);
         return;
       }
       p.onFrost = next === 'frost';
@@ -286,11 +300,11 @@ class Maze {
           p.checkpoint = pad;
           this.cue('checkpoint');
         }
-      this.updateRace();
+      this.updateRace(player);
       this.updateGates();
       if (this.room.exits.every(s => this.pucks.some(q => near(q, s)))) {
         this.done = true;
-        this.stopMotion();
+        this.pucks.forEach((_, i) => this.stopMotion(i));
         this.cue('finish');
         return;
       }
@@ -304,12 +318,16 @@ class Maze {
       this.updateRace();
       this.updateGates();
     }
-    const p = this.puck, dt = Math.min(seconds, .05);
-    if (Math.hypot(p.vx, p.vy) > .08) {
-      this.move(p.vx * dt, p.vy * dt, true);
-      p.vx *= Math.exp(-dt * 5);
-      p.vy *= Math.exp(-dt * 5);
+    const players = this.simultaneous ? this.pucks.keys() : [this.active];
+    const dt = Math.min(seconds, .05);
+    for (const player of players) {
+      const p = this.pucks[player];
+      if (Math.hypot(p.vx, p.vy) > .08) {
+        this.movePlayer(player, p.vx * dt, p.vy * dt, true);
+        p.vx *= Math.exp(-dt * 5);
+        p.vy *= Math.exp(-dt * 5);
+      }
+      if (this.time - p.lastPush > .1) p.surfaceDrag = 0;
     }
-    if (this.time - this.lastPush > .1) this.surfaceDrag = 0;
   }
 }
