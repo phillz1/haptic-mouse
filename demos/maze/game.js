@@ -175,6 +175,7 @@ function loadRoom(index, timed = false) {
   const wasDual = maze?.simultaneous;
   generation++;
   phase = 'ready';
+  view.confettiStart = null;
   leaveCapture();
   stopOutput();
   roomIndex = index;
@@ -226,6 +227,7 @@ function cue(kind, player = maze?.active ?? 0) {
   }
   if (kind === 'finish') {
     phase = 'complete';
+    view.confettiStart = performance.now();
     leaveCapture();
     stopOutput();
     const result = records[roomIndex] || {};
@@ -430,7 +432,7 @@ function animate(now) {
   if (phase === 'playing') {
     maze.tick(Math.max(0, (now - lastFrame) / 1000));
     refresh();
-  }
+  } else if (phase === 'complete' && view.confettiStart !== null) view.paint(maze);
   lastFrame = now;
   requestAnimationFrame(animate);
 }

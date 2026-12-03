@@ -7,6 +7,7 @@ class BoardView {
     this.ctx = canvas.getContext('2d');
     this.patterns = {};
     this.traces = [];
+    this.confettiStart = null;
   }
   fit(maze) {
     const ratio = Math.min(devicePixelRatio, 2);
@@ -278,6 +279,29 @@ class BoardView {
           c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
       }
       c.stroke();
+    }
+    if (this.confettiStart !== null) this.goalConfetti(room.exits);
+  }
+  goalConfetti(exits) {
+    const t = (performance.now() - this.confettiStart) / 1000;
+    if (t >= 1.1) {
+      this.confettiStart = null;
+      return;
+    }
+    const c = this.ctx, colors = ['#a8efce', '#ffd261', '#ffa86f', '#a4dcff'];
+    for (const [x, y] of exits) {
+      for (let i = 0; i < 24; i++) {
+        const angle = (i + .5) * Math.PI / 24;
+        const speed = 3 + (i * 7 % 11) * .27;
+        c.save();
+        c.translate(x + Math.cos(angle) * speed * t,
+                    y - 1 - Math.sin(angle) * speed * t + 3.6 * t * t);
+        c.rotate(angle + t * (i % 2 ? 5 : -5));
+        c.globalAlpha = Math.min(1, (1.1 - t) * 3);
+        c.fillStyle = colors[i % colors.length];
+        c.fillRect(-.12, -.065, .24, .13);
+        c.restore();
+      }
     }
   }
   finishArch(x, y, occupied) {
