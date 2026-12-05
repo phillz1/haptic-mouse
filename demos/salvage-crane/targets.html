@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Target comparison | Salvage Crane</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<nav><a id="home" href="/">All demos</a><a href="index.html">Salvage Crane</a><span id="linkState">Hardware feedback offline</span></nav>
+<header><h1>Target comparison</h1></header>
+<p>Click the lit target as quickly and accurately as you can. Each hit lights the opposite target.</p>
+<section id="yard" class="target-yard" aria-label="Alternating targets">
+  <div id="target" hidden></div>
+  <div id="gate"><div class="card">
+    <h2 id="heading">Compare target times</h2>
+    <p id="summary">Start with five practice hits. Then complete 15 hits with friction and 15 without, in random block order.</p>
+    <table id="results" hidden><caption>Average time between correct clicks</caption>
+      <thead><tr><th>Requested friction</th><th>Mean</th><th>Hits</th><th>Misses</th></tr></thead>
+      <tbody><tr><th>Off</th><td id="offMean"></td><td id="offHits"></td><td id="offMisses"></td></tr>
+      <tr><th>Fixed · 15%</th><td id="onMean"></td><td id="onHits"></td><td id="onMisses"></td></tr></tbody>
+    </table>
+    <button id="start">Start comparison</button>
+  </div></div>
+</section>
+<div class="readouts"><span id="progress">0 / 5 practice hits</span><strong id="cue" role="status">Ready</strong><span>Requested drag <b id="drive">0%</b></span></div>
+<footer><a href="index.html">Play conveyor shift</a><a hidden id="connect" href="/demos/friction-pad/">Connect mouse</a></footer>
+</main>
+<script src="feedback.js"></script>
+<script src="targets.js"></script>
+</html>

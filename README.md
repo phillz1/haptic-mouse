@@ -55,7 +55,19 @@ Pick a profile before starting a shift. Drag ten conveyor pods to the matching
 docks. A delivery earns 100 points, doubled inside the central bullseye.
 The center ramp reaches a provisional 15% magnet duty at the bullseye.
 Fixed requests 15% anywhere inside the matching dock, and Off disables both
-actuators. Each shift repeats the same cargo sequence for comparison.
+actuators. The shift reports average time from grabbing a pod to releasing it
+in the correct dock, alongside the number sorted and the score.
+
+Choose **Compare friction on fixed targets** for a click-to-click timing run.
+After five unscored practice hits, click back and forth between the same two
+positions for two randomly ordered blocks of 15 correct hits. One block uses
+zero drive, the other requests 15% duty only inside the active target.
+The results show mean milliseconds and misses for each block. A missed click
+keeps the timer running. An offline run displays timings for practice.
+
+The [2004 friction mouse experiment, §3](https://www.researchgate.net/publication/228713738_A_magnetically-actuated_friction_feedback_mouse)
+used five voltage levels on its own hardware. This two-condition adaptation
+uses the crane prototype’s existing fixed duty.
 
 ### Terrain Sampler
 

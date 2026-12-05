@@ -7,38 +7,10 @@ const manifest = [0, 1, 1, 0, 1, 0, 0, 1, 0, 1];
 const peakDuty = 15;
 const pods = new Set();
 let mode = 'ready';
-let spawned, sorted, resolved, score, overshoots, elapsed, lastFrame;
+let spawned, sorted, resolved, score, overshoots, elapsed, lastFrame, deliveryMs;
 let held = null;
-let duty = 0;
-let connected = false;
-const bridge = location.origin === 'http://127.0.0.1:57937';
-
-async function post(path) {
-  const response = await fetch(path, {method: 'POST'});
-  if (!response.ok) throw Error('Bridge unavailable');
-  return response.json();
-}
-
-async function poll() {
-  if (!document.hidden && document.hasFocus()) {
-    try {
-      const state = await post('/drive/' + duty);
-      connected = state.ready;
-      byId('linkState').textContent = connected ? 'Mouse connected' : 'Hardware feedback offline';
-      byId('connect').hidden = connected;
-    } catch {
-      connected = false;
-      byId('linkState').textContent = 'Hardware feedback offline';
-    }
-  }
-  setTimeout(poll, 40);
-}
-if (bridge) poll();
-if (location.protocol === 'file:') byId('home').hidden = true;
-
 function clearField() {
-  duty = 0;
-  byId('drive').textContent = '0%';
+  craneFeedback.drive(0);
   docks.forEach(dock => dock.classList.remove('lit'));
 }
 
@@ -81,7 +53,7 @@ function tick(now) {
 function grab(event, pod) {
   if (mode !== 'playing' || held || event.button !== 0) return;
   const rect = pod.el.getBoundingClientRect();
-  held = {pod, pointer: event.pointerId, beltX: pod.x, inside: false,
+  held = {pod, pickedUpAt: event.timeStamp, pointer: event.pointerId, beltX: pod.x, inside: false,
     dx: rect.left + rect.width / 2 - event.clientX,
     dy: rect.top + rect.height / 2 - event.clientY};
   yard.setPointerCapture(event.pointerId);
@@ -113,10 +85,10 @@ function move(event) {
   held.precise = distance <= 0.25;
   const profile = byId('profile').value;
   const depth = Math.min(1, Math.max(0, (1 - distance) / 0.75));
-  duty = inside && profile !== 'off' ? Math.round(peakDuty * (profile === 'fixed' ? 1 : depth)) : 0;
+  const duty = inside && profile !== 'off' ? Math.round(peakDuty * (profile === 'fixed' ? 1 : depth)) : 0;
   dock.classList.toggle('lit', inside);
   dock.style.setProperty('--glow', 4 + duty + 'px');
-  byId('drive').textContent = duty + '%';
+  craneFeedback.drive(duty);
 }
 yard.onpointermove = move;
 
@@ -134,6 +106,7 @@ yard.onpointerup = event => {
   if (!held || event.pointerId !== held.pointer) return;
   move(event);
   const {inside, precise, pod} = held;
+  if (inside) deliveryMs += event.timeStamp - held.pickedUpAt;
   release();
   const points = inside ? (precise ? 200 : 100) : 0;
   if (inside) pulse();
@@ -141,7 +114,7 @@ yard.onpointerup = event => {
 };
 
 function pulse() {
-  if (connected && byId('profile').value !== 'off') post('/click').catch(() => {});
+  if (byId('profile').value !== 'off') craneFeedback.pulse();
 }
 
 function finishPod(pod, points, message) {
@@ -156,7 +129,8 @@ function finishPod(pod, points, message) {
   byId('cue').textContent = message;
   if (resolved === manifest.length) {
     mode = 'done';
-    overlay('Shift complete', sorted + ' sorted · ' + Math.round(elapsed) + ' seconds · ' + overshoots + ' dock overshoots', 'Play again');
+    const average = sorted ? Math.round(deliveryMs / sorted) + ' ms average pickup to dock' : 'No completed deliveries to time';
+    overlay('Shift complete', average + ' · ' + sorted + ' sorted · ' + Math.round(elapsed) + ' seconds · ' + overshoots + ' dock overshoots', 'Play again');
   }
 }
 
@@ -176,7 +150,7 @@ function run(fresh) {
     release();
     byId('cargo').replaceChildren();
     pods.clear();
-    spawned = sorted = resolved = score = overshoots = elapsed = 0;
+    spawned = sorted = resolved = score = overshoots = elapsed = deliveryMs = 0;
     byId('score').textContent = '0';
     byId('progress').textContent = '0 / 10 sorted';
   }

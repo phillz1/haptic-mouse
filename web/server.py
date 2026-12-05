@@ -18,7 +18,7 @@ from mouse_input import MouseInput
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v17"
+IDENTITY = b"haptic-mouse-browser-v18"
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/demos/sound.js": PROJECT_DIR / "demos/sound.js",
@@ -29,8 +29,8 @@ PAGES = {
     "/web/players.js": PROJECT_DIR / "web/players.js",
     "/web/setup.js": PROJECT_DIR / "web/setup.js",
     "/demos/salvage-crane/": PROJECT_DIR / "demos/salvage-crane/index.html",
-    "/demos/salvage-crane/game.js": PROJECT_DIR / "demos/salvage-crane/game.js",
-    "/demos/salvage-crane/style.css": PROJECT_DIR / "demos/salvage-crane/style.css",
+    **{f"/demos/salvage-crane/{name}": PROJECT_DIR / "demos/salvage-crane" / name
+       for name in ("index.html", "style.css", "game.js", "feedback.js", "targets.html", "targets.js")},
     "/demos/terrain-sampler/": PROJECT_DIR / "demos/terrain-sampler/index.html",
     **{f"/demos/terrain-sampler/{name}": PROJECT_DIR / "demos/terrain-sampler" / name
        for name in ("style.css", "terrain.js", "textures.js", "field.js")},
@@ -224,7 +224,8 @@ def main():
                                  b"haptic-mouse-browser-v9", b"haptic-mouse-browser-v10",
                                  b"haptic-mouse-browser-v11", b"haptic-mouse-browser-v12",
                                  b"haptic-mouse-browser-v13", b"haptic-mouse-browser-v14",
-                                 b"haptic-mouse-browser-v15", b"haptic-mouse-browser-v16"):
+                                 b"haptic-mouse-browser-v15", b"haptic-mouse-browser-v16",
+                                 b"haptic-mouse-browser-v17"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")
