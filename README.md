@@ -51,10 +51,12 @@ or heard depending on the mounting.
 Open `demos/salvage-crane/index.html` directly for laptop play, or choose
 **Salvage Crane** in the local demo picker to use the ESP32. If needed,
 **Connect mouse** opens the existing port controls on the Friction Pad.
-Pick a profile before starting a shift. Drag ten conveyor pods to the matching
-docks. A delivery earns 100 points, doubled inside the central bullseye.
+Choose a level and friction profile before starting. The three shifts have
+10, 15, and 20 pods on progressively faster belts. Striped heavy pods add
+12 percentage points of magnet duty while carried with friction enabled.
+Drag each pod to its matching dock. A delivery earns 100 points, doubled inside the central bullseye.
 The center ramp reaches a provisional 15% magnet duty at the bullseye.
-Fixed requests 15% anywhere inside the matching dock, and Off disables both
+Fixed adds 15% anywhere inside the matching dock, and Off disables both
 actuators. The shift reports average time from grabbing a pod to releasing it
 in the correct dock, alongside the number sorted and the score.
 

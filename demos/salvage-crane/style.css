@@ -30,3 +30,13 @@ button,select{font:inherit;padding:8px 12px;border:1px solid #728477;border-radi
 .jaw{transform-origin:-5px -20px;transform:rotate(20deg);transition:transform 120ms ease-out}
 #crane.gripping .jaw{transform:rotate(-17deg)}
 @media(prefers-reduced-motion:reduce){.jaw{transition:none}}
+.level-picker{font:600 .86rem ui-monospace,monospace}
+.pod.heavy{border-style:solid;box-shadow:inset 0 -7px #101915,0 4px 3px #101a16}
+.pod.heavy::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:repeating-linear-gradient(125deg,var(--ink) 0 4px,#192220 4px 8px)}
+#shiftStats{margin:12px 0 16px;text-align:left;font:600 .9rem ui-monospace,monospace}
+#shiftStats div{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding:4px 0;border-bottom:1px solid #3f5148}
+#shiftStats dd{margin:0;color:#9de5dd;font-variant-numeric:tabular-nums}
+#shiftStats div:first-child dd{color:var(--lime);font-size:1.25rem}
+#shiftStats div:last-child dd{color:#ffbf68}
+.actions{display:flex;gap:8px;justify-content:center}
+#next{border-color:var(--lime);color:var(--lime);font-weight:700}

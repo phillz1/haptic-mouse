@@ -4,6 +4,26 @@ const byId = id => document.getElementById(id);
 const yard = byId('yard');
 const docks = [...document.querySelectorAll('.dock')];
 const manifest = [0, 1, 1, 0, 1, 0, 0, 1, 0, 1];
+const levels = [
+  {total: 10, speed: .105, interval: 1.8, closeFollowers: [5, 9], heavy: []},
+  {total: 15, speed: .23, interval: 1.55, closeFollowers: [4, 8, 13], heavy: [11, 14]},
+  {total: 20, speed: .29, interval: 1.4, closeFollowers: [4, 10, 11, 17], heavy: [2, 5, 8, 9, 14, 19]}
+];
+// Close followers use one-based box numbers. Consecutive followers make a three-box burst.
+for (const [index, shift] of levels.entries()) {
+  let seed = 3719 * (index + 1);
+  shift.arrivals = [0];
+  for (let box = 1; box < shift.total; box++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const gap = shift.closeFollowers.includes(box + 1)
+      ? .078 / shift.speed // Space burst boxes about 8% of the belt width apart.
+      : shift.interval * (.75 + .5 * seed / 2 ** 32);
+    shift.arrivals.push(shift.arrivals[box - 1] + gap);
+  }
+}
+const levelPicker = byId('level');
+let level = levels[levelPicker.selectedIndex];
+const heavyDuty = 12;
 const peakDuty = 15;
 const pods = new Set();
 let mode = 'ready';
@@ -45,6 +65,7 @@ function trackCrane(event) {
 function drawCrane(dt) {
   if (crane.hasAttribute('hidden')) return;
   const step = Math.min(dt, 1 / 30);
+  const previousX = trolleyX;
   if (reducedMotion.matches) {
     trolleyX = bendX = hookX;
     bendSpeed = 0;
@@ -53,6 +74,11 @@ function drawCrane(dt) {
     const middle = (trolleyX + hookX) / 2;
     bendSpeed += ((middle - bendX) * 135 - bendSpeed * 17) * step;
     bendX += bendSpeed * step;
+  }
+  const railSpeed = dt > 0 ? Math.abs(trolleyX - previousX) / dt : 0;
+  if (railSpeed > 8) {
+    demoSound.motion('Trolley', railSpeed / 600);
+    if (Math.floor(previousX / 48) !== Math.floor(trolleyX / 48)) demoSound.cue('railJoint');
   }
   const railY = yard.clientHeight * .09 + 4.5;
   const top = railY + 9;
@@ -81,6 +107,7 @@ window.addEventListener('pointerup', event => {
 window.addEventListener('pointercancel', hideCrane);
 
 function clearField() {
+  demoSound.dockFriction(0);
   craneFeedback.drive(0);
   docks.forEach(dock => dock.classList.remove('lit'));
 }
@@ -92,16 +119,19 @@ function place(pod, x, y) {
   pod.el.style.top = y * 100 + '%';
 }
 
-function spawn() {
-  const kind = manifest[spawned++];
+function spawn(age = 0) {
+  const kind = manifest[spawned % manifest.length];
+  spawned++;
+  const heavy = level.heavy.includes(spawned);
   const el = document.createElement('div');
   el.className = 'pod ' + (kind ? 'cyan' : 'amber');
+  el.classList.toggle('heavy', heavy);
   el.textContent = kind ? '◆' : '▲';
-  const pod = {kind, el, x: 0, y: 0};
+  const pod = {kind, heavy, el, x: 0, y: 0};
   el.onpointerdown = event => grab(event, pod);
   byId('cargo').append(el);
   pods.add(pod);
-  place(pod, 0.035, 0.775);
+  place(pod, 0.035 + age * level.speed, 0.775);
 }
 
 function tick(now) {
@@ -110,15 +140,16 @@ function tick(now) {
   lastFrame = now;
   elapsed += dt;
   drawCrane(dt);
-  if (spawned < manifest.length && elapsed >= spawned * 1.8) spawn();
   for (const pod of pods) {
     if (held?.pod === pod) continue;
-    place(pod, pod.x + dt * 0.105, pod.y);
+    place(pod, pod.x + dt * level.speed, pod.y);
     if (pod.x > 1.04) {
       pulse();
       finishPod(pod, 0, 'Pod missed');
     }
   }
+  const arrival = level.arrivals[spawned];
+  if (spawned < level.total && elapsed >= arrival) spawn(elapsed - arrival);
   if (mode === 'playing') frame = requestAnimationFrame(tick);
 }
 
@@ -131,7 +162,7 @@ function grab(event, pod) {
   yard.setPointerCapture(event.pointerId);
   pod.el.classList.add('held');
   byId('cue').textContent = pod.kind ? 'Carry to Dock B' : 'Carry to Dock A';
-  demoSound.cue('grab');
+  demoSound.cue(pod.heavy ? 'heavyGrab' : 'grab');
   move(event);
 }
 
@@ -141,9 +172,6 @@ function move(event) {
   const x = event.clientX + held.dx;
   const y = event.clientY + held.dy;
   const {pod} = held;
-  const travel = Math.hypot(x-rect.left-yard.clientLeft-pod.x*yard.clientWidth,
-    y-rect.top-yard.clientTop-pod.y*yard.clientHeight);
-  if (travel > .3) demoSound.motion('Hoist',travel/22);
   place(pod, (x - rect.left - yard.clientLeft) / yard.clientWidth,
     (y - rect.top - yard.clientTop) / yard.clientHeight);
   const dock = docks[pod.kind];
@@ -157,9 +185,11 @@ function move(event) {
   held.precise = distance <= 0.25;
   const profile = byId('profile').value;
   const depth = Math.min(1, Math.max(0, (1 - distance) / 0.75));
-  const duty = inside && profile !== 'off' ? Math.round(peakDuty * (profile === 'fixed' ? 1 : depth)) : 0;
+  const dockDuty = Math.round(peakDuty * (profile === 'fixed' && inside ? 1 : depth));
+  const duty = profile === 'off' ? 0 : dockDuty + (pod.heavy ? heavyDuty : 0);
   dock.classList.toggle('lit', inside);
   dock.style.setProperty('--glow', 4 + duty + 'px');
+  demoSound.dockFriction(profile === 'off' ? 0 : dockDuty / peakDuty);
   craneFeedback.drive(duty);
 }
 yard.onpointermove = move;
@@ -197,12 +227,17 @@ function finishPod(pod, points, message) {
   if (points) sorted++;
   score += points;
   byId('score').textContent = score;
-  byId('progress').textContent = sorted + ' / 10 sorted';
+  byId('progress').textContent = sorted + ' / ' + level.total + ' sorted';
   byId('cue').textContent = message;
-  if (resolved === manifest.length) {
+  if (resolved === level.total) {
     mode = 'done';
-    const average = sorted ? Math.round(deliveryMs / sorted) + ' ms average pickup to dock' : 'No completed deliveries to time';
-    overlay('Shift complete', average + ' · ' + sorted + ' sorted · ' + Math.round(elapsed) + ' seconds · ' + overshoots + ' dock overshoots', 'Play again');
+    byId('endScore').textContent = score.toLocaleString();
+    byId('endSorted').textContent = sorted + ' / ' + level.total;
+    byId('endAverage').textContent = sorted ? Math.round(deliveryMs / sorted) + ' ms' : '—';
+    byId('endTime').textContent = Math.round(elapsed) + ' s';
+    byId('endOvershoots').textContent = overshoots;
+    demoSound.cue('shiftWhistle');
+    overlay('Level ' + (levelPicker.selectedIndex + 1) + ' complete', '', 'Play again');
   }
 }
 
@@ -210,6 +245,9 @@ function overlay(title, summary, action) {
   hideCrane();
   byId('heading').textContent = title;
   byId('summary').textContent = summary;
+  byId('summary').hidden = !summary;
+  byId('shiftStats').hidden = mode !== 'done';
+  byId('next').hidden = mode !== 'done' || levelPicker.selectedIndex === levels.length - 1;
   byId('start').textContent = action;
   byId('gate').hidden = false;
   byId('profile').disabled = mode === 'paused';
@@ -217,16 +255,39 @@ function overlay(title, summary, action) {
 }
 
 let frame;
+function resetShift() {
+  release();
+  demoSound.stop();
+  byId('cargo').replaceChildren();
+  pods.clear();
+  spawned = sorted = resolved = score = overshoots = elapsed = deliveryMs = 0;
+  byId('score').textContent = '0';
+  byId('progress').textContent = '0 / ' + level.total + ' sorted';
+}
+
+function selectLevel() {
+  cancelAnimationFrame(frame);
+  level = levels[levelPicker.selectedIndex];
+  resetShift();
+  mode = 'ready';
+  byId('cue').textContent = 'Ready';
+  const heavyHint = level.heavy.length ? ' Striped heavy pods add drag while carried.' : '';
+  overlay(levelPicker.selectedOptions[0].text, 'Sort ' + level.total + ' pods.' + heavyHint, 'Start shift');
+}
+
+levelPicker.onchange = selectLevel;
+byId('next').onclick = () => {
+  levelPicker.selectedIndex++;
+  level = levels[levelPicker.selectedIndex];
+  run(true);
+};
+
 function run(fresh) {
   cancelAnimationFrame(frame);
   hideCrane();
   if (fresh) {
-    release();
-    byId('cargo').replaceChildren();
-    pods.clear();
-    spawned = sorted = resolved = score = overshoots = elapsed = deliveryMs = 0;
-    byId('score').textContent = '0';
-    byId('progress').textContent = '0 / 10 sorted';
+    resetShift();
+    demoSound.cue('shiftWhistle');
   }
   mode = 'playing';
   byId('cue').textContent = 'Pick up a pod';
@@ -253,3 +314,4 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 window.addEventListener('pagehide', pause);
 byId('start').onclick = () => run(mode !== 'paused');
 byId('restart').onclick = () => run(true);
+selectLevel();

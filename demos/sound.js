@@ -3,12 +3,13 @@ const demoSound = (() => {
   const button = document.getElementById('sound');
   const Audio = window.AudioContext || window.webkitAudioContext;
   let context, master, noise, thunderReverb, voice, releaseTimer, muted = false;
+  let dockHum;
   const lastCue = new Map();
   try { muted = localStorage.getItem('haptic-demo-muted') === '1'; } catch {}
   button.hidden = !Audio;
 
   function label() {
-    button.textContent = context && !muted ? 'Mute sound' : 'Enable sound';
+    button.textContent = muted ? 'Enable sound' : 'Mute sound';
   }
   function unlock() {
     if (!Audio || muted) return;
@@ -30,11 +31,12 @@ const demoSound = (() => {
   for (const type of ['pointerdown','pointerup','keydown','click'])
     document.addEventListener(type, gesture, true);
   button.onclick = () => {
-    muted = !!context && !muted;
+    muted = !muted;
     try { localStorage.setItem('haptic-demo-muted', muted ? '1' : '0'); } catch {}
     if (muted) {
       stop();
-      master.gain.setTargetAtTime(0,context.currentTime,.008);
+      dockFriction(0);
+      if (master) master.gain.setTargetAtTime(0,context.currentTime,.008);
     } else {
       unlock();
       if (master) master.gain.setTargetAtTime(.65,context.currentTime,.008);
@@ -92,6 +94,22 @@ const demoSound = (() => {
     return reverb;
   }
 
+  function dockFriction(strength) {
+    if (!strength || muted || !context || document.hidden || !document.hasFocus()) {
+      if (dockHum) {
+        const now = context.currentTime;
+        dockHum.gain.setTargetAtTime(0, now, .012);
+        dockHum.source.stop(now + .07);
+        dockHum = null;
+      }
+      return;
+    }
+    dockHum ||= createVoice('triangle', 108, 1);
+    const now = context.currentTime;
+    dockHum.pitch.setTargetAtTime(108 + 68 * strength, now, .035);
+    dockHum.gain.setTargetAtTime(.085 * strength, now, .025);
+  }
+
   function stop() {
     clearTimeout(releaseTimer);
     if (!voice) return;
@@ -109,7 +127,7 @@ const demoSound = (() => {
     Metal:['noise',1650,2700,.24,2.8], Gravel:['noise',650,1600,.24,.85],
     Mud:['noise',105,280,.62,2], Wood:['noise',430,1000,.38,3.6],
     Jelly:['sine',105,165,.11,1], Field:['sawtooth',48,68,.075,1],
-    Hoist:['triangle',72,190,.09,1]
+    Trolley:['noise',270,480,.04,.85]
   };
   function motion(name, amount, held=false) {
     if (!context || muted || document.hidden || !document.hasFocus()) return;
@@ -139,6 +157,10 @@ const demoSound = (() => {
     LightningStrike:[['noise',7100,940,.07,.62],['noise',1500,210,.25,.42,.022],
       ['triangle',146,44,.45,.16,.037],['noise',390,80,.76,.52,.065],['noise',280,65,.52,.27,.18]],
     grab:[['noise',3200,900,.06,.26],['triangle',410,180,.085,.17]],
+    railJoint:[['noise',1150,450,.025,.035],['triangle',185,115,.035,.017]],
+    heavyGrab:[['noise',1250,260,.12,.31],['triangle',175,53,.22,.25],['noise',1700,640,.06,.12,.055]],
+    shiftWhistle:[['noise',1350,2100,.65,.07,.12],['triangle',411,440,.88,.12,.14],
+      ['sine',504,523,.92,.16,.15],['sine',642,659,.88,.11,.16]],
     align:[['sine',650,840,.085,.1]],
     dock:[['noise',950,220,.10,.26],['sine',370,550,.14,.13,.025]],
     bullseye:[['triangle',270,160,.075,.16],['sine',520,520,.12,.12],['sine',780,780,.18,.12,.085]],
@@ -168,10 +190,15 @@ const demoSound = (() => {
       hit.pitch.setValueAtTime(start,at);
       hit.pitch.exponentialRampToValueAtTime(end,at+duration);
       hit.gain.setValueAtTime(0,at);
-      hit.gain.linearRampToValueAtTime(level,at+.004);
+      if (name === 'shiftWhistle') {
+        hit.gain.linearRampToValueAtTime(level,at+.09);
+        hit.gain.setValueAtTime(level*.85,at+duration*.75);
+      } else {
+        hit.gain.linearRampToValueAtTime(level,at+.004);
+      }
       hit.gain.exponentialRampToValueAtTime(.0001,at+duration);
       hit.source.stop(at+duration+.005);
     }
   }
-  return {cue,motion,stop};
+  return {cue,motion,stop,dockFriction};
 })();
