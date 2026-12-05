@@ -14,6 +14,32 @@
   <div class="dock cyan" data-kind="1"><b>◆</b><span>Dock B</span></div>
   <div class="belt"><span>Conveyor ▸</span></div>
   <div id="cargo"></div>
+  <svg id="crane" aria-hidden="true" focusable="false" hidden>
+    <defs>
+      <linearGradient id="brass" x2="0" y2="1" gradientUnits="objectBoundingBox">
+        <stop stop-color="#fff1a9"/><stop offset=".4" stop-color="#efb954"/><stop offset="1" stop-color="#a96726"/>
+      </linearGradient>
+      <path id="jawBlade" d="M-5 -22 L-17 -15 L-22 -2 Q-23 2 -18 5 L-12 6 L-17 0 L-12 -11 L-3 -16 Z"/>
+      <path id="cable"/>
+    </defs>
+    <g fill="none" stroke-linecap="round">
+      <use href="#cable" stroke="#17201c" stroke-width="4"/>
+      <use href="#cable" stroke="#c3cec3" stroke-width="2"/>
+      <use href="#cable" stroke="#71847b" stroke-width="2" stroke-dasharray="2 5"/>
+    </g>
+    <g id="trolley" stroke="#18221f" stroke-width="2">
+      <rect x="-15" y="-6" width="30" height="12" rx="3" fill="url(#brass)"/>
+      <circle cx="-9" r="3.5" fill="#77867b"/><circle cx="9" r="3.5" fill="#77867b"/>
+      <path d="M-5 5 H5 L3 10 H-3 Z" fill="#bac5ba"/>
+    </g>
+    <g id="claw" stroke="#15201e" stroke-width="1.6" stroke-linejoin="round">
+      <g class="jaw"><use href="#jawBlade" fill="url(#brass)"/></g>
+      <g transform="scale(-1 1)"><g class="jaw"><use href="#jawBlade" fill="url(#brass)"/></g></g>
+      <path d="M-4 -29 H4 L8 -22 L6 -16 H-6 L-8 -22 Z" fill="#66786e"/>
+      <circle cy="-21" r="3" fill="#d1dbc9"/>
+      <circle r="1.6" fill="#fff2b4" stroke-width=".8"/>
+    </g>
+  </svg>
   <div id="gate"><div class="card"><h2 id="heading">Ready for pickup?</h2><p id="summary">Sort ten pods before they roll off the belt.</p><button id="start">Start shift</button></div></div>
 </section>
 <div class="readouts"><span id="progress">0 / 10 sorted</span><strong role="status" id="cue">Ready</strong><span>Requested drag <b id="drive">0%</b></span></div>

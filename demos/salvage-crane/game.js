@@ -9,6 +9,77 @@ const pods = new Set();
 let mode = 'ready';
 let spawned, sorted, resolved, score, overshoots, elapsed, lastFrame, deliveryMs;
 let held = null;
+
+const crane = byId('crane');
+const trolley = byId('trolley');
+const cable = byId('cable');
+const claw = byId('claw');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let hookX, hookY, trolleyX, bendX, bendSpeed;
+let pressedPointer = null;
+let gripUntil = 0;
+
+function hideCrane() {
+  crane.setAttribute('hidden', '');
+  yard.classList.remove('crane-active');
+  crane.classList.remove('gripping');
+  pressedPointer = null;
+  gripUntil = 0;
+}
+
+function trackCrane(event) {
+  if (mode !== 'playing' || !event.isPrimary || (held && held.pointer !== event.pointerId)) return;
+  const rect = yard.getBoundingClientRect();
+  hookX = event.clientX - rect.left - yard.clientLeft + (held?.dx || 0);
+  hookY = event.clientY - rect.top - yard.clientTop + (held?.dy || 0);
+  if (crane.hasAttribute('hidden')) {
+    crane.removeAttribute('hidden');
+    yard.classList.add('crane-active');
+    trolleyX = bendX = hookX;
+    bendSpeed = 0;
+    drawCrane(0);
+  }
+  claw.setAttribute('transform', 'translate(' + hookX + ' ' + hookY + ')');
+}
+
+function drawCrane(dt) {
+  if (crane.hasAttribute('hidden')) return;
+  const step = Math.min(dt, 1 / 30);
+  if (reducedMotion.matches) {
+    trolleyX = bendX = hookX;
+    bendSpeed = 0;
+  } else {
+    trolleyX += (hookX - trolleyX) * (1 - Math.exp(-12 * step));
+    const middle = (trolleyX + hookX) / 2;
+    bendSpeed += ((middle - bendX) * 135 - bendSpeed * 17) * step;
+    bendX += bendSpeed * step;
+  }
+  const railY = yard.clientHeight * .09 + 4.5;
+  const top = railY + 9;
+  const end = hookY - 28;
+  const span = end - top;
+  trolley.setAttribute('transform', 'translate(' + trolleyX + ' ' + railY + ')');
+  cable.setAttribute('d', `M ${trolleyX} ${top} C ${trolleyX} ${top + span * .3}, ${bendX} ${top + span * .72}, ${hookX} ${end}`);
+  crane.classList.toggle('gripping', pressedPointer !== null || performance.now() < gripUntil);
+}
+
+yard.addEventListener('pointermove', trackCrane);
+yard.addEventListener('pointerenter', trackCrane);
+yard.addEventListener('pointerdown', event => {
+  if (mode !== 'playing' || event.button !== 0 || !event.isPrimary) return;
+  trackCrane(event);
+  pressedPointer = event.pointerId;
+  gripUntil = performance.now() + 140;
+  crane.classList.add('gripping');
+});
+yard.addEventListener('pointerleave', () => { if (!held) hideCrane(); });
+window.addEventListener('pointerup', event => {
+  if (pressedPointer !== event.pointerId) return;
+  pressedPointer = null;
+  if (event.pointerType === 'touch' || !yard.matches(':hover')) hideCrane();
+});
+window.addEventListener('pointercancel', hideCrane);
+
 function clearField() {
   craneFeedback.drive(0);
   docks.forEach(dock => dock.classList.remove('lit'));
@@ -38,6 +109,7 @@ function tick(now) {
   const dt = Math.min((now - lastFrame) / 1000, 0.1);
   lastFrame = now;
   elapsed += dt;
+  drawCrane(dt);
   if (spawned < manifest.length && elapsed >= spawned * 1.8) spawn();
   for (const pod of pods) {
     if (held?.pod === pod) continue;
@@ -135,6 +207,7 @@ function finishPod(pod, points, message) {
 }
 
 function overlay(title, summary, action) {
+  hideCrane();
   byId('heading').textContent = title;
   byId('summary').textContent = summary;
   byId('start').textContent = action;
@@ -146,6 +219,7 @@ function overlay(title, summary, action) {
 let frame;
 function run(fresh) {
   cancelAnimationFrame(frame);
+  hideCrane();
   if (fresh) {
     release();
     byId('cargo').replaceChildren();
