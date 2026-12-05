@@ -2,6 +2,8 @@
 
 const byId = id => document.getElementById(id);
 const yard = byId('yard');
+const lane = byId('freightLane');
+const beltCenterY = .81;
 const docks = [...document.querySelectorAll('.dock')];
 const manifest = [0, 1, 1, 0, 1, 0, 0, 1, 0, 1];
 const levels = [
@@ -51,7 +53,7 @@ function trackCrane(event) {
   if (mode !== 'playing' || !event.isPrimary || (held && held.pointer !== event.pointerId)) return;
   const rect = yard.getBoundingClientRect();
   hookX = event.clientX - rect.left - yard.clientLeft + (held?.dx || 0);
-  hookY = event.clientY - rect.top - yard.clientTop + (held?.dy || 0);
+  hookY = event.clientY - crane.parentElement.getBoundingClientRect().top + (held?.dy || 0);
   if (crane.hasAttribute('hidden')) {
     crane.removeAttribute('hidden');
     yard.classList.add('crane-active');
@@ -80,7 +82,7 @@ function drawCrane(dt) {
     demoSound.motion('Trolley', railSpeed / 600);
     if (Math.floor(previousX / 48) !== Math.floor(trolleyX / 48)) demoSound.cue('railJoint');
   }
-  const railY = yard.clientHeight * .09 + 4.5;
+  const railY = 8;
   const top = railY + 9;
   const end = hookY - 28;
   const span = end - top;
@@ -131,7 +133,7 @@ function spawn(age = 0) {
   el.onpointerdown = event => grab(event, pod);
   byId('cargo').append(el);
   pods.add(pod);
-  place(pod, 0.035 + age * level.speed, 0.775);
+  place(pod, age * level.speed, beltCenterY);
 }
 
 function tick(now) {
@@ -160,6 +162,7 @@ function grab(event, pod) {
     dx: rect.left + rect.width / 2 - event.clientX,
     dy: rect.top + rect.height / 2 - event.clientY};
   yard.setPointerCapture(event.pointerId);
+  lane.append(pod.el);
   pod.el.classList.add('held');
   byId('cue').textContent = pod.kind ? 'Carry to Dock B' : 'Carry to Dock A';
   demoSound.cue(pod.heavy ? 'heavyGrab' : 'grab');
@@ -168,12 +171,12 @@ function grab(event, pod) {
 
 function move(event) {
   if (!held || event.pointerId !== held.pointer) return;
-  const rect = yard.getBoundingClientRect();
+  const rect = lane.getBoundingClientRect();
   const x = event.clientX + held.dx;
   const y = event.clientY + held.dy;
   const {pod} = held;
-  place(pod, (x - rect.left - yard.clientLeft) / yard.clientWidth,
-    (y - rect.top - yard.clientTop) / yard.clientHeight);
+  place(pod, (x - rect.left) / rect.width,
+    (y - rect.top) / rect.height);
   const dock = docks[pod.kind];
   const target = dock.getBoundingClientRect();
   const radius = target.width / 2;
@@ -200,6 +203,7 @@ function release() {
   held = null;
   demoSound.stop();
   pod.el.classList.remove('held');
+  byId('cargo').append(pod.el);
   if (yard.hasPointerCapture(pointer)) yard.releasePointerCapture(pointer);
   clearField();
 }
@@ -300,7 +304,7 @@ function run(fresh) {
 
 function pause() {
   if (mode !== 'playing') return;
-  if (held) place(held.pod, held.beltX, 0.775);
+  if (held) place(held.pod, held.beltX, beltCenterY);
   release();
   mode = 'paused';
   cancelAnimationFrame(frame);

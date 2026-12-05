@@ -9,7 +9,7 @@ a{color:#cbe9cc}header{margin-top:18px}h1{font-size:clamp(2.2rem,6vw,4rem);lette
 #yard{position:relative;height:clamp(300px,50vh,460px);overflow:hidden;touch-action:none;user-select:none;border:2px solid #62756a;border-radius:10px;background-color:#23332f;background-image:radial-gradient(#53635b 1px,transparent 1px);background-size:15px 15px}
 .rail{position:absolute;top:9%;height:9px;width:100%;background:repeating-linear-gradient(110deg,#a38341 0 8px,#323e36 8px 16px);border-block:2px solid #192621}
 .amber{--ink:#ffbf68}.cyan{--ink:#79dfed}
-.dock{position:absolute;top:35%;left:30%;width:clamp(75px,14vw,128px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:3px dashed var(--ink);display:grid;place-items:center;color:var(--ink);background:radial-gradient(circle,#192622 16%,#34443c 17% 19%,#22332b 20% 52%,#42544a 53% 57%,#25372f 58%);box-shadow:0 4px 8px #101b18}
+.dock{position:absolute;top:35%;left:30%;width:clamp(56.25px,10.5vw,96px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:3px dashed var(--ink);display:grid;place-items:center;color:var(--ink);background:radial-gradient(circle,#192622 16%,#34443c 17% 19%,#22332b 20% 52%,#42544a 53% 57%,#25372f 58%);box-shadow:0 4px 8px #101b18}
 .dock.cyan{left:70%}.dock b{border-radius:50%;background:var(--ink);color:#192721;width:25%;aspect-ratio:1;display:grid;place-items:center;font-size:clamp(10px,2vw,18px)}
 .dock span{position:absolute;top:105%;white-space:nowrap;text-transform:uppercase}.dock.lit{box-shadow:0 0 0 4px var(--ink),0 0 var(--glow,12px) var(--ink)}
 .belt{position:absolute;top:65%;height:25%;width:100%;border-block:9px ridge var(--steel);background:repeating-linear-gradient(95deg,#303a38 0 19px,#172320 20px 23px);box-shadow:0 6px 10px #14211b}
@@ -40,3 +40,21 @@ button,select{font:inherit;padding:8px 12px;border:1px solid #728477;border-radi
 #shiftStats div:last-child dd{color:#ffbf68}
 .actions{display:flex;gap:8px;justify-content:center}
 #next{border-color:var(--lime);color:var(--lime);font-weight:700}
+.crane-page{--margin:clamp(8px,1.2vw,20px);position:relative;max-width:none;min-height:100svh;padding:20px var(--margin) 10px;display:flex;flex-direction:column}
+.crane-page nav{padding-bottom:6px}.crane-page header{margin-top:8px}
+.crane-page h1{font-size:clamp(2rem,4vw,3.3rem)}
+.crane-page>p{margin:7px 0 10px}
+.crane-page #yard{flex:1 0 320px;height:auto}
+.crane-page .readouts{padding-block:8px}.crane-page footer{margin-top:6px}
+.crane-page .rail{top:3.5px;left:0}
+.crane-page #crane{left:calc(var(--margin) + 2px);width:calc(100% - 2 * var(--margin) - 4px)}
+#freightLane{position:absolute;inset:0;margin-inline:auto;width:min(calc(100% - 48px),calc(min(100vw,1020px) - 2 * clamp(14px,3vw,40px) - 4px))}
+#cargo{position:absolute;inset:0;overflow:clip;pointer-events:none}
+#cargo .pod{pointer-events:auto}
+#freightLane .dock{left:28%}#freightLane .dock.cyan{left:72%}
+#freightLane .belt{top:70%;height:22%}
+.machine{--lip:8px;position:absolute;top:67%;height:28%;width:clamp(44px,8vw,136px);border:3px solid #19231f;border-radius:7px;z-index:1;background:linear-gradient(100deg,#58685e,#37463e 65%,#28382e);box-shadow:inset 0 3px #819081,0 5px 9px #14211b}
+.machine.inlet{right:100%}.machine.outlet{left:100%;transform:scaleX(-1)}
+.machine::before{content:"";position:absolute;right:-3px;top:8%;bottom:8%;width:var(--lip);border:2px solid #16221d;background:repeating-linear-gradient(135deg,#d0a04e 0 6px,#26302a 6px 12px)}
+.machine::after{content:"";position:absolute;right:14px;top:14%;width:6px;height:6px;border-radius:50%;background:#bcdc87;box-shadow:0 0 4px #9dc279}
+.machine i{position:absolute;inset:35% 16px 20% 12%;background:repeating-linear-gradient(0deg,#26352c 0 3px,#536459 3px 6px);border:1px solid #26362b}
