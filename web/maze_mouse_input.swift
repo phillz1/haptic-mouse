@@ -46,14 +46,13 @@ IOHIDManagerRegisterInputValueCallback(manager, { _, result, _, value in
     let element = IOHIDValueGetElement(value)
     let page = IOHIDElementGetUsagePage(element), usage = IOHIDElementGetUsage(element)
     let amount = IOHIDValueGetIntegerValue(value)
-    guard amount != 0 else { return }
     let kind: String
     if page == kHIDPage_GenericDesktop && IOHIDElementIsRelative(element) {
         if usage == kHIDUsage_GD_X { kind = "x" }
         else if usage == kHIDUsage_GD_Y { kind = "y" }
         else { return }
-    } else if page == kHIDPage_Button && usage == 1 {
-        kind = "click"
+    } else if page == kHIDPage_Button && (usage == 1 || usage == 2) {
+        kind = usage == 1 ? (amount == 0 ? "release" : "click") : (amount == 0 ? "unguard" : "guard")
     } else {
         return
     }

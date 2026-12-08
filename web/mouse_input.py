@@ -16,6 +16,7 @@ class MouseInput:
         self.status = "Start mouse input to assign your mice."
         self.devices = {}
         self.motion = {}
+        self.events = []
         self.click = None
         self.players = [None, None]
         self.last_motion_poll = float("-inf")
@@ -50,6 +51,7 @@ class MouseInput:
                 return 400
             if self.players[1 - player] == device:
                 return 409
+            self.events.clear()
             self.players[player] = device
             self.motion.pop(device, None)
             return None
@@ -60,6 +62,9 @@ class MouseInput:
             fresh = not reset and now - self.last_motion_poll < .12
             state = dict(status=self.status, players=self.players.copy(),
                          motion=[self.motion.get(device) if fresh else None for device in self.players])
+            state["fresh"] = fresh
+            state["events"] = self.events.copy() if fresh else []
+            self.events.clear()
             self.last_motion_poll = now
             self.motion.clear()
             return state
@@ -85,6 +90,8 @@ class MouseInput:
             elif "input" in event:
                 device, kind = event["input"], event["kind"]
                 now = monotonic()
+                if device in self.players and now - self.last_motion_poll < .12:
+                    self.events.append((self.players.index(device), kind, event["value"]))
                 if kind == "click" and now - self.last_pair_poll < .25 and device in self.devices:
                     self.click = device, now
                 elif kind in ("x", "y") and now - self.last_motion_poll < .12 and device in self.players:

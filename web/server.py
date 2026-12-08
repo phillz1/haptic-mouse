@@ -18,7 +18,8 @@ from mouse_input import MouseInput
 PORT = 57937
 ADDRESS = f"127.0.0.1:{PORT}"
 URL = f"http://{ADDRESS}/"
-IDENTITY = b"haptic-mouse-browser-v18"
+IDENTITY = b"haptic-mouse-browser-v20"
+DISABLED_DEMOS = frozenset({"haptic-memory", "material-sampler", "terrain", "sticky-target"})
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PAGES = {
     "/demos/sound.js": PROJECT_DIR / "demos/sound.js",
@@ -107,7 +108,22 @@ class Demo(BaseHTTPRequestHandler):
         path = self.path.partition("?")[0]
         if path == "/identity":
             return self.reply(IDENTITY, "text/plain")
+        if path.startswith("/demos/") and path[len("/demos/"):].split("/", 1)[0] in DISABLED_DEMOS:
+            return self.send_error(404)
         page = PAGES.get(path)
+        if page is None and path.startswith("/demos/"):
+            relative = unquote(path[len("/demos/"):])
+            if relative.endswith("/"):
+                relative += "index.html"
+            demos_root = (PROJECT_DIR / "demos").resolve()
+            candidate = (demos_root / relative).resolve()
+            try:
+                candidate.relative_to(demos_root)
+            except ValueError:
+                return self.send_error(404)
+            if candidate.is_file() and not any(
+                    part.startswith(".") for part in candidate.relative_to(demos_root).parts):
+                page = candidate
         if page is None:
             return self.send_error(404)
         kind = mimetypes.guess_type(page.name)[0] or "application/octet-stream"
@@ -225,7 +241,8 @@ def main():
                                  b"haptic-mouse-browser-v11", b"haptic-mouse-browser-v12",
                                  b"haptic-mouse-browser-v13", b"haptic-mouse-browser-v14",
                                  b"haptic-mouse-browser-v15", b"haptic-mouse-browser-v16",
-                                 b"haptic-mouse-browser-v17"):
+                                 b"haptic-mouse-browser-v17", b"haptic-mouse-browser-v18",
+                                 b"haptic-mouse-browser-v19"):
             raise SystemExit("The previous haptic demo is running. Stop it in Terminal with Ctrl+C, then launch this project.")
         if existing_identity != IDENTITY:
             raise SystemExit(f"Another service is using {URL}")

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17211d"><title>Treasure Map | Haptic Mouse</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17211d;color:#f2f1df;font:16px/1.5 system-ui;padding:28px clamp(20px,6vw,88px)}
+header,main{max-width:1080px;margin:auto}
+nav{display:flex;justify-content:space-between}
+a{color:#d7cc92}
+h1{font-size:clamp(2.5rem,8vw,5rem);line-height:1;margin:40px 0 14px;letter-spacing:-.05em}
+.lede{color:#c0c2aa;max-width:66ch}
+.map{height:min(57vh,520px);min-height:350px;margin:34px 0 16px;border:1px solid #667354;border-radius:22px;overflow:hidden;position:relative;cursor:crosshair;touch-action:none;background:radial-gradient(ellipse at 73% 35%,#547963,#8b9a66 16%,#61794f 35%,#506d74 36%,#62838a 70%,#456f76);box-shadow:0 20px 60px #0005}
+.land{position:absolute;inset:-12% -5%;background:repeating-radial-gradient(ellipse at 30% 52%,transparent 0 26px,#d6cd8c55 27px 29px,transparent 30px 52px),linear-gradient(135deg,#b4a36b,#748650 42%,#536b4b);clip-path:polygon(0 0,100% 0,100% 57%,88% 53%,75% 64%,64% 57%,52% 72%,41% 62%,28% 75%,16% 61%,0 71%)}
+.trail{position:absolute;left:10%;top:47%;width:82%;height:8%;border-top:5px dotted #e5d498;transform:rotate(5deg);opacity:.75}
+.label{position:absolute;color:#f6f1cd;background:#26362bbf;padding:4px 9px;border-radius:7px;font-size:.78rem;pointer-events:none}
+.north{right:20px;top:18px}.camp{left:8%;top:15%}.cove{left:56%;top:75%}
+.signal{position:absolute;width:20px;height:20px;border-radius:50%;border:2px solid #fff5bd;background:#f9dd61;transform:translate(-50%,-50%);box-shadow:0 0 0 calc(var(--signal,0)*.18px) #ffe77a30,0 0 24px #ffe77a;display:none;pointer-events:none}
+.signal.visible{display:block}.signal.trapped{background:#f45b45;border-color:#fff1bd;box-shadow:0 0 0 20px #f45b4544,0 0 35px #ff3f27}
+.mine{position:absolute;width:38px;height:38px;display:grid;place-items:center;transform:translate(-50%,-50%);border:2px solid #ffd5a0;border-radius:50%;background:#7e2928;color:#ffe7bc;font-size:1.25rem;line-height:1;box-shadow:0 0 13px #301715aa;pointer-events:none;opacity:0}
+.mine:after{content:"";position:absolute;inset:-5px;border:1px dashed #f8d195;border-radius:50%}.mine.spent:not(.revealed){opacity:0}.mine.revealed{opacity:1;animation:detonate .65s ease-out}.mine.revealed:after{animation:ripple .65s ease-out}
+@keyframes detonate{0%{transform:translate(-50%,-50%) scale(.25);filter:brightness(2)}45%{transform:translate(-50%,-50%) scale(1.55);filter:brightness(1.6)}100%{transform:translate(-50%,-50%) scale(1);filter:brightness(1)}}
+@keyframes ripple{0%{transform:scale(.4);opacity:1}100%{transform:scale(2.4);opacity:0}}
+.treasure{position:absolute;left:73%;top:35%;width:42px;height:42px;display:grid;place-items:center;transform:translate(-50%,-50%) scale(.3);opacity:0;transition:.35s;font-size:1.5rem;font-weight:900;color:#ffe879;background:#473d21;border:2px solid #ffe879;border-radius:8px;box-shadow:0 0 20px #ffe879;pointer-events:none}
+.treasure.found{opacity:1;transform:translate(-50%,-50%) scale(1.2)}
+.readout{display:flex;gap:12px;flex-wrap:wrap}.pill{border:1px solid #495544;border-radius:999px;padding:9px 16px;color:#c4c9b4}.pill strong{color:#f1d979}.status{color:#adc396;font-size:.92rem}
+.player{display:flex;align-items:center;gap:10px;margin:12px 0;color:#c4c9b4}.player input{font:inherit;color:#fff;background:#202b24;border:1px solid #59664e;border-radius:9px;padding:8px 11px;max-width:230px}.cta{font:inherit;color:#182019;background:#e9d47b;border:0;border-radius:999px;padding:8px 15px;cursor:pointer;font-weight:700}.scores{margin-top:22px;border:1px solid #495544;border-radius:16px;padding:16px 20px;max-width:480px}.scores h2{font-size:1.1rem;margin:0 0 8px}.scores ol{margin:0;padding-left:1.6rem}.scores li{padding:3px 0;color:#c4c9b4}.scores li span{float:right;color:#f1d979;font-variant-numeric:tabular-nums}
+
+body{padding:14px clamp(12px,2vw,32px);min-height:100dvh}
+header,main{max-width:none}nav{align-items:center;gap:12px}nav a,#fullscreen{font:600 .83rem system-ui}
+#fullscreen{color:inherit;border:1px solid currentColor;background:transparent;border-radius:8px;padding:8px 12px;cursor:pointer}
+h1{font-size:clamp(1.5rem,3vw,2.6rem);margin:0}.lede{max-width:none;margin:6px 0 14px}
+main{display:grid;grid-template-columns:minmax(210px,245px) 1fr;gap:16px;height:calc(100dvh - 110px);min-height:320px}
+aside{overflow:auto;padding:16px;background:#ffffff08;border:1px solid #ffffff24;border-radius:14px}
+.player{display:grid;margin:0 0 10px;font-size:.86rem}.player input,.cta{width:100%;max-width:none}.cta:disabled{opacity:.65}
+.readout{margin-top:18px;gap:0;display:grid}.pill{border:0;border-bottom:1px solid #ffffff20;border-radius:0;padding:5px 0;display:flex;align-items:center;justify-content:space-between;font-size:.84rem}.pill strong{font-variant-numeric:tabular-nums}
+.pill:has(#score),.pill:has(#timeLeft){order:-1;font-size:1rem}.pill:has(#score) strong,.pill:has(#timeLeft) strong{font-size:2.3rem}
+.scores{margin-top:14px;padding:10px}.scores h2{font-size:.85rem}
+.map,.cabinet{margin:0;height:100%;min-height:0;border-radius:14px}.cabinet{display:grid;place-items:center;container-type:size;background:#191c2d}
+canvas{width:min(100cqw,180cqh);height:auto}
+.map[data-cue]:not([data-cue=""])::after{content:attr(data-cue);position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#36241d;color:#fff2cc;border:2px solid #efbf76;border-radius:10px;padding:7px 15px;font-weight:750;white-space:nowrap;pointer-events:none}
+.map:has(.trapped){outline:3px solid #ff8c73;outline-offset:-4px}
+.map{isolation:isolate;border:5px solid #b58a53;border-radius:18px;background-color:#477e83;background-image:radial-gradient(ellipse at 18% 78%,#6b9990 0 2%,transparent 28%),radial-gradient(ellipse at 90% 13%,#85aaa0 0 1%,transparent 25%),repeating-linear-gradient(164deg,transparent 0 28px,#d6e5c925 29px 30px,transparent 31px 48px),linear-gradient(145deg,#316d76,#548b88 48%,#356b78);box-shadow:inset 0 0 0 2px #f0d89a, inset 0 0 30px #142d2f77,0 14px 40px #0007}
+.map.hunting{cursor:none}
+.map::before{content:"";position:absolute;z-index:0;inset:-30%;pointer-events:none;opacity:.32;background:repeating-radial-gradient(ellipse at 30% 50%,transparent 0 38px,#d9e9ce66 39px 41px,transparent 42px 68px);animation:sea-drift 42s linear infinite}
+.map::after{content:"";position:absolute;z-index:9;inset:0;pointer-events:none;opacity:.16;background:repeating-linear-gradient(7deg,#fff2 0 1px,transparent 1px 5px),repeating-linear-gradient(93deg,#10252622 0 1px,transparent 1px 7px);mix-blend-mode:soft-light}
+.shore,.land{position:absolute;z-index:1;inset:0 2%;clip-path:polygon(10% 8%,75% 5%,87% 15%,83% 30%,91% 40%,86% 57%,79% 67%,82% 80%,61% 88%,48% 78%,34% 86%,20% 78%,11% 65%,15% 51%,6% 38%,12% 25%)}
+.shore{background:#d7bd83;filter:drop-shadow(0 4px 2px #182b2877)}
+.land{inset:1% 2.7%;background:repeating-radial-gradient(ellipse at 30% 52%,transparent 0 20px,#d6cd8c73 21px 23px,transparent 24px 38px),repeating-radial-gradient(ellipse at 75% 28%,transparent 0 31px,#e8d8a344 32px 34px,transparent 35px 52px),linear-gradient(135deg,#c4aa6e,#92945d 42%,#536b4b);box-shadow:inset 0 0 55px #283b2866}
+.trail{z-index:2;left:10%;top:47%;width:82%;height:8%;border-top:4px dashed #8f512f;transform:rotate(5deg);opacity:.78;filter:drop-shadow(0 1px #f5dfa1)}
+.label{z-index:3;color:#533d2c;background:#e8d8aeeb;border:1px solid #8d7045;border-radius:3px;box-shadow:2px 3px 0 #382c1e3d;font:700 .68rem/1.2 Georgia,serif;letter-spacing:.08em}
+.north{display:none}
+.compass{position:absolute;z-index:4;right:3%;top:5%;width:54px;height:64px;display:grid;place-items:center;color:#4e3d2a;font:700 .8rem Georgia,serif;pointer-events:none}
+.compass b{position:absolute;top:0}.compass span{font-size:2rem;line-height:1}.compass small{position:absolute;bottom:0;font-size:.55rem}
+.landmark{position:absolute;z-index:4;display:grid;justify-items:center;gap:1px;transform:translate(-50%,-50%);pointer-events:none;color:#493727;text-align:center;text-shadow:0 1px #f2e3bd}
+.landmark i{font-style:normal;font-size:clamp(1.2rem,3vw,2rem);line-height:1;filter:drop-shadow(0 2px 1px #28312666)}
+.landmark small{font:700 .58rem/1 Georgia,serif;letter-spacing:.07em;white-space:nowrap;background:#eadbb7d9;border:1px solid #8d704566;border-radius:3px;padding:2px 4px}
+.camp-mark{left:18%;top:24%}.palms{left:43%;top:37%}.wreck{left:23%;top:73%}.volcano{left:79%;top:24%}.cave{left:65%;top:68%}
+.ship{position:absolute;z-index:3;left:8%;top:88%;font-size:1.7rem;transform:rotate(-14deg);filter:drop-shadow(0 2px 1px #1c313b88);pointer-events:none;animation:ship-rock 3.2s ease-in-out infinite}
+.map-marks{position:absolute;z-index:4;inset:0;pointer-events:none}
+.treasure-mark{position:absolute;transform:translate(-50%,-50%);color:#74391f;font:bold 2rem/.7 Georgia,serif;text-shadow:1px 1px #f4dda3;animation:ink-stamp .28s cubic-bezier(.2,1.8,.45,1) both}
+.you-here{position:absolute;z-index:7;transform:translate(-50%,-150%);padding:3px 6px;background:#f4e2ac;color:#5b3a26;border:1px solid #84572e;border-radius:3px;font:800 .56rem/1 ui-monospace,monospace;letter-spacing:.07em;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}
+.you-here.visible{opacity:1}
+.signal{z-index:6;width:25px;height:25px;border-color:#fff0bf;background:hsl(var(--heat-hue,194),92%,var(--heat-lightness,55%));box-shadow:0 0 0 var(--halo,7px) hsl(var(--heat-hue,194),90%,65%,.2),0 0 24px 8px hsl(var(--heat-hue,194),100%,70%,.72),inset 0 0 0 3px #fff9;transition:background .3s,box-shadow .3s}
+.signal:after{content:"✦";position:absolute;inset:0;display:grid;place-items:center;color:#26342c;font:900 .72rem/1 Georgia,serif;text-shadow:0 0 4px #fff}
+.signal.trapped{background:#f45138;border-color:#fff1bd;box-shadow:0 0 0 26px #f45b4544,0 0 35px #ff3f27}
+.signal.trapped:after{content:"!";color:#401e17;font:900 .9rem/1 system-ui}
+.mine{z-index:5;border-color:#f7d69b;background:#862e20;color:#ffe4a7;box-shadow:0 0 0 3px #44241c55,0 0 18px #41241b99;font-size:1.25rem}
+.mine:after{inset:-8px;border:2px solid #ffd377;border-radius:50%;opacity:0}
+.mine.revealed{background:radial-gradient(circle,#ffd875 0 12%,#f06434 13% 37%,#82291f 38%);color:#fff4c4;box-shadow:0 0 0 5px #ffb63266,0 0 35px 15px #f75a3277}
+.mine.revealed:before{content:"裂";position:absolute;inset:0;display:grid;place-items:center;color:#fff1be;font:bold 1rem/1 Georgia,serif;text-shadow:0 1px #87311d}
+.mine.revealed:after{animation:ripple .65s ease-out;opacity:1}
+.treasure{z-index:8;width:50px;height:50px;border:0;background:transparent;box-shadow:none;transform:translate(-50%,-50%) scale(.15);opacity:0;transition:opacity .2s}
+.treasure.found{opacity:1;transform:translate(-50%,-50%) scale(1);animation:chest-pop .72s cubic-bezier(.18,1.6,.42,1) both}
+.cache-chest{position:relative;display:block;width:29px;height:20px;margin-top:8px;border:2px solid #603a1d;border-radius:3px;background:linear-gradient(#eab344 0 38%,#a96327 39%);box-shadow:0 3px 3px #35221777}
+.cache-chest:before{content:"";position:absolute;left:-3px;right:-3px;top:-8px;height:9px;border:2px solid #603a1d;border-radius:5px 5px 1px 1px;background:linear-gradient(#ffdf75,#d28b32);transform:rotate(-8deg);transform-origin:left bottom}
+.cache-chest:after{content:"";position:absolute;left:11px;top:4px;width:4px;height:7px;border-radius:3px;background:#ffe281;box-shadow:0 0 5px #fff2a8}
+.gold-fleck{position:absolute;color:#ffe788;font:900 1rem/1 Georgia,serif;text-shadow:0 0 7px #e79c22;opacity:0}
+.treasure.found .gold-fleck{animation:gold-burst .8s ease-out both}
+.fleck-a{left:0;top:7px;--dx:-24px;--dy:-23px}.fleck-b{right:1px;top:8px;--dx:24px;--dy:-24px}.fleck-c{left:4px;bottom:3px;--dx:-23px;--dy:17px}.fleck-d{right:3px;bottom:1px;--dx:24px;--dy:18px}
+@keyframes sea-drift{to{transform:translate3d(5%,2%,0)}}
+@keyframes ship-rock{50%{transform:translateY(-3px) rotate(-8deg)}}
+@keyframes ink-stamp{from{opacity:0;scale:2.4}to{opacity:1;scale:1}}
+@keyframes chest-pop{0%{opacity:0;scale:.1;rotate:-12deg}65%{opacity:1;scale:1.25;rotate:5deg}100%{opacity:1;scale:1;rotate:0}}
+@keyframes gold-burst{0%{opacity:0;translate:0 0;scale:.2}20%{opacity:1}100%{opacity:0;translate:var(--dx) var(--dy);scale:1.15}}
+@media(prefers-reduced-motion:reduce){.map:before,.ship{animation:none}.treasure.found,.treasure.found .gold-fleck,.treasure-mark{animation:none!important;opacity:1}}
+@media(max-width:700px){main{display:flex;flex-direction:column;height:auto}.map,.cabinet{order:-1;height:54dvh;flex:none}aside{overflow:visible}.lede{font-size:.85rem}.scores{max-width:none}}
+@media(max-width:700px){
+ main{gap:10px}aside{display:contents}form{order:-3;display:flex;align-items:end;gap:8px}
+ .player{flex:1;min-width:0;margin:0}.player input{min-width:0}.cta{width:auto}
+ .readout{order:-2;display:flex;align-items:center;gap:10px;margin:0}
+ .pill{gap:4px}.pill:has(#score) strong,.pill:has(#timeLeft) strong{font-size:1.4rem}
+ .status,.connection,.scores{margin:0}
+}
+</style></head><body>
+<header><nav><a href="/">← All demos</a><h1>Treasure map</h1><button id="fullscreen" type="button">Full screen</button></nav><p class="lede">Sweep the island to find caches. A brighter signal and faster taps mean you’re close.</p></header>
+<main><aside><form id="entry"><label class="player">Player name (optional) <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Guest"></label><button class="cta" id="start">Start hunt</button></form><div class="readout"><div class="pill">Signal <strong><output id="strength">—</output></strong></div><div class="pill">Magnet drive <strong><output id="duty">0</output>%</strong></div><div class="pill">Haptic cue <strong><output id="pulseRate">Waiting</output></strong></div><div class="pill">Vibration taps <strong><output id="pulseCount">0</output></strong></div><div class="pill">Mines hit <strong><output id="traps">0</output></strong></div><div class="pill">Caches found <strong><output id="found">0</output></strong></div><div class="pill">Time left <strong><output id="timeLeft">60</output>s</strong></div></div><p class="status" id="status" role="status">Start a 60-second hunt. Find as many caches as you can.</p><section class="scores" aria-live="polite"><h2>High scores · this browser</h2><ol id="leaderboard"></ol></section></aside><div class="map" id="map" aria-label="Illustrated treasure island map"><div class="shore"></div><div class="land"></div><div class="trail"></div><div class="map-marks" id="mapMarks"></div><span class="compass" aria-hidden="true"><b>N</b><span>✦</span><small>S</small></span><span class="landmark camp-mark" aria-hidden="true"><i>⌂</i><small>OLD CAMP</small></span><span class="landmark palms" aria-hidden="true"><i>♣♣</i><small>PALM GROVE</small></span><span class="landmark wreck" aria-hidden="true"><i>⚓</i><small>SHIPWRECK</small></span><span class="landmark volcano" aria-hidden="true"><i>♧</i><small>VOLCANO</small></span><span class="landmark cave" aria-hidden="true"><i>◒</i><small>HIDDEN CAVE</small></span><span class="ship" aria-hidden="true">⛵</span><span class="label cove">TURTLE COVE</span><span class="mine" data-x=".20" data-y=".31" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".38" data-y=".58" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".86" data-y=".54" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".31" data-y=".49" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".56" data-y=".51" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".74" data-y=".53" aria-label="Hidden magnetic mine">✹</span><span class="signal" id="signal"></span><span class="you-here" id="youHere">YOU ARE HERE</span><span class="treasure" id="treasure" aria-label="Cache discovered"><span class="cache-chest"></span><i class="gold-fleck fleck-a">✦</i><i class="gold-fleck fleck-b">✦</i><i class="gold-fleck fleck-c">✦</i><i class="gold-fleck fleck-d">✦</i></span></div></main>
+<script>
+const $=id=>document.getElementById(id),map=$('map'),signal=$('signal'),treasure=$('treasure'),mapMarks=$('mapMarks'),youHere=$('youHere'),SCORES_KEY='haptic-treasure-map-high-scores-v1',HUNT_MS=60000;
+const mines=[...map.querySelectorAll('.mine')].map(el=>({el,x:Number(el.dataset.x),y:Number(el.dataset.y),spent:false}));
+const islandOutline=[[.10,.08],[.75,.05],[.87,.15],[.83,.30],[.91,.40],[.86,.57],[.79,.67],[.82,.80],[.61,.88],[.48,.78],[.34,.86],[.20,.78],[.11,.65],[.15,.51],[.06,.38],[.12,.25]];
+let duty=0,discovered=false,busy=false,proximity=0,searchActive=false,nextPulseAt=0,pulseCount=0,gameActive=false,scoreSaved=false,found=0,huntEndsAt=0,targetX=.73,targetY=.35;
+let cursorX=null,cursorY=null,lastRawX=null,lastRawY=null,trapped=false,trapUntil=0,slowUntil=0,trapCount=0;
+let blastTimers=[];
+for(const mine of mines){mine.el.style.left=mine.x*100+'%';mine.el.style.top=mine.y*100+'%'}
+const clamp=n=>Math.max(0,Math.min(1,n));
+
+function pulse(){pulseCount++;$('pulseCount').value=pulseCount;fetch('/click',{method:'POST'}).catch(()=>{})}
+function readScores(){try{const data=JSON.parse(localStorage.getItem(SCORES_KEY)||'[]');return Array.isArray(data)?data.filter(row=>row&&typeof row.name==='string'&&Number.isFinite(row.score)&&row.score>=0):[]}catch{return[]}}
+function renderScores(){const rows=readScores().sort((a,b)=>b.score-a.score).slice(0,5),list=$('leaderboard');list.replaceChildren();if(!rows.length){const li=document.createElement('li');li.textContent='No scores yet — start a hunt!';list.append(li);return}for(const row of rows){const li=document.createElement('li'),value=document.createElement('span');li.textContent=row.name;value.textContent=String(row.score);li.append(value);list.append(li)}}
+function onIsland(x,y){let inside=false;for(let i=0,j=islandOutline.length-1;i<islandOutline.length;j=i++){const [xi,yi]=islandOutline[i],[xj,yj]=islandOutline[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside}return inside}
+function placeCache(){for(let tries=0;tries<200;tries++){const x=.10+Math.random()*.81,y=.08+Math.random()*.82;if(onIsland(x,y)&&mines.every(m=>Math.hypot((x-m.x)*map.clientWidth,(y-m.y)*map.clientHeight)>60)){targetX=x;targetY=y;treasure.style.left=x*100+'%';treasure.style.top=y*100+'%';return}}targetX=.65;targetY=.35;treasure.style.left=targetX*100+'%';treasure.style.top=targetY*100+'%'}
+function addTreasureMark(){const mark=document.createElement('span');mark.className='treasure-mark';mark.setAttribute('aria-hidden','true');mark.textContent='×';mark.style.left=targetX*100+'%';mark.style.top=targetY*100+'%';mapMarks.append(mark)}
+function endHunt(){if(!gameActive)return;gameActive=false;map.classList.remove('hunting');trapped=false;slowUntil=0;duty=0;searchActive=false;signal.classList.remove('visible','trapped');youHere.classList.remove('visible');$('start').disabled=false;$('start').textContent='Play again';$('playerName').readOnly=false;if(scoreSaved)return;scoreSaved=true;if(found>0){const name=$('playerName').value.trim().replace(/\s+/g,' ').slice(0,16)||'Guest',rows=readScores();rows.push({name,score:found,when:Date.now()});rows.sort((a,b)=>b.score-a.score);try{localStorage.setItem(SCORES_KEY,JSON.stringify(rows.slice(0,20)))}catch{}renderScores();$('status').textContent=`Time! ${name} found ${found} ${found===1?'cache':'caches'}.`}else $('status').textContent='Time! No caches found this hunt.'}
+function startHunt(){if(gameActive)return;$('playerName').readOnly=true;found=0;trapCount=0;pulseCount=0;discovered=false;scoreSaved=false;trapped=false;slowUntil=0;duty=0;searchActive=false;lastRawX=lastRawY=null;cursorX=cursorY=null;huntEndsAt=performance.now()+HUNT_MS;gameActive=true;map.classList.add('hunting');mapMarks.replaceChildren();for(const mine of mines){mine.spent=false;mine.el.classList.remove('spent','revealed')}placeCache();treasure.classList.remove('found');$('found').value=0;$('traps').value=0;$('pulseCount').value=0;$('timeLeft').value=60;$('start').disabled=true;$('start').textContent='Hunt in progress';$('status').textContent='Find as many caches as you can before time runs out.'}
+function mineBlast(mine){
+  mine.el.classList.add('revealed');
+  setTimeout(()=>mine.el.classList.remove('revealed'),700);
+  blastTimers=[0,120,240,360,480].map(delay=>setTimeout(pulse,delay));
+}
+function discoveryCue(){if(discovered||!gameActive)return;discovered=true;found++;addTreasureMark();searchActive=false;duty=0;$('found').value=found;$('pulseRate').value='Found · 3 taps';$('status').textContent=`Cache found! ${found} ${found===1?'cache':'caches'} so far.`;for(const delay of [0,160,320])setTimeout(pulse,delay);setTimeout(()=>{if(!gameActive)return;treasure.classList.remove('found');placeCache();discovered=false;lastRawX=lastRawY=null},1000)}
+function updateMarker(){signal.style.left=cursorX*100+'%';signal.style.top=cursorY*100+'%';youHere.style.left=Math.max(.08,Math.min(.92,cursorX))*100+'%';youHere.style.top=Math.max(.12,Math.min(.94,cursorY))*100+'%';signal.classList.add('visible');youHere.classList.add('visible')}
+function updateSearch(){
+  const distance=Math.hypot((cursorX-targetX)*1.35,cursorY-targetY),strength=Math.max(0,1-distance/.78);
+  proximity=strength;searchActive=true;duty=slowUntil>performance.now()?18:Math.round(1+strength*17);
+  $('strength').value=Math.round(strength*100)+'%';$('duty').value=duty;
+  signal.style.setProperty('--heat-hue',(194-strength*48).toFixed(1));
+  signal.style.setProperty('--heat-lightness',(55+strength*15).toFixed(1)+'%');
+  signal.style.setProperty('--halo',(7+strength*25).toFixed(1)+'px');
+  if(strength<.12){nextPulseAt=0;$('pulseRate').value='Waiting'}
+  else{const period=1400-(strength-.12)/.88*1050;$('pulseRate').value='Every '+(period/1000).toFixed(1)+' s'}
+  if(strength>.91&&!discovered){discoveryCue();treasure.classList.add('found')}
+}
+function triggerMine(mine,now){
+  mine.spent=true;mine.el.classList.add('spent');mineBlast(mine);trapCount++;$('traps').value=trapCount;
+  trapped=true;trapUntil=now+3000;slowUntil=0;duty=100;proximity=0;searchActive=false;nextPulseAt=0;
+  signal.classList.add('trapped');$('pulseRate').value='Blast · 5 taps';$('duty').value=100;
+  $('status').textContent='Magnetic mine! Stuck at full drive for 3 seconds.';
+}
+function hitMine(){
+  if(discovered||trapped)return null;
+  return mines.find(m=>!m.spent&&Math.hypot((cursorX-m.x)*map.clientWidth,(cursorY-m.y)*map.clientHeight)<27)||null;
+}
+function move(e){
+  if(!gameActive)return;
+  const r=map.getBoundingClientRect(),rawX=clamp((e.clientX-r.left)/r.width),rawY=clamp((e.clientY-r.top)/r.height),now=performance.now();
+  if(lastRawX===null){lastRawX=rawX;lastRawY=rawY;if(cursorX===null){cursorX=rawX;cursorY=rawY}}
+  else{
+    const scale=trapped?0:(slowUntil>now?0.25:1);
+    cursorX=clamp(cursorX+(rawX-lastRawX)*scale);cursorY=clamp(cursorY+(rawY-lastRawY)*scale);
+    lastRawX=rawX;lastRawY=rawY;
+  }
+  updateMarker();
+  if(discovered)return;
+  if(trapped){duty=100;$('duty').value=100;return}
+  const mine=hitMine();
+  if(mine){triggerMine(mine,now);return}
+  updateSearch();
+}
+function leaveMap(){
+  searchActive=false;proximity=0;nextPulseAt=0;lastRawX=lastRawY=null;
+  youHere.classList.remove('visible');if(!trapped){signal.classList.remove('visible','trapped');if(!slowUntil)duty=0}
+  $('strength').value='—';$('duty').value=duty;
+  if(!discovered&&!trapped&&!slowUntil)$('pulseRate').value='Waiting';
+}
+map.addEventListener('pointermove',move);map.addEventListener('pointerleave',leaveMap);
+$('entry').addEventListener('submit', event => {
+  event.preventDefault();
+  startHunt();
+});
+const fullButton = $('fullscreen');
+fullButton.hidden = !document.fullscreenEnabled;
+fullButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { $('status').textContent = 'Full screen is unavailable in this window.'; }
+};
+document.addEventListener('fullscreenchange', () => {
+  fullButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+});
+function releaseOnBlur(){
+  for(const timer of blastTimers)clearTimeout(timer);blastTimers=[];
+  const wasTrapped=trapped||slowUntil>performance.now();trapped=false;slowUntil=0;duty=0;searchActive=false;proximity=0;nextPulseAt=0;
+  signal.classList.remove('visible','trapped');youHere.classList.remove('visible');lastRawX=lastRawY=null;
+  $('duty').value=0;if(!discovered)$('pulseRate').value='Waiting';
+  if(wasTrapped)$('status').textContent='Mine effect released because the demo lost focus.';
+}
+window.addEventListener('blur',releaseOnBlur);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseOnBlur()});
+
+function pulseLoop(){
+  const now=performance.now();
+  if(gameActive){const left=Math.max(0,huntEndsAt-now);$('timeLeft').value=Math.ceil(left/1000);if(left===0)endHunt()}
+  if(trapped){
+    duty=100;$('duty').value=100;
+    const left=Math.max(0,trapUntil-now);$('pulseRate').value='Pinned · '+(left/1000).toFixed(1)+' s';
+    if(left===0){trapped=false;slowUntil=now+2000;signal.classList.remove('trapped');duty=18;$('duty').value=18;$('pulseRate').value='Slowed · 2.0 s';$('status').textContent='Mine released. Movement is slowed for 2 seconds.'}
+  }else if(slowUntil>now){duty=18;$('duty').value=18;$('pulseRate').value='Slowed · '+((slowUntil-now)/1000).toFixed(1)+' s'}
+  else if(slowUntil){slowUntil=0;if(searchActive)duty=Math.round(1+proximity*17);else duty=0;$('duty').value=duty;$('status').textContent='Back to full movement. Keep searching.'}
+  if(searchActive&&!discovered&&!trapped&&proximity>=.12&&now>=nextPulseAt){const period=1400-(proximity-.12)/.88*1050;pulse();nextPulseAt=now+period}
+  const cue = trapped ? 'Mine hit · Pinned ' + Math.ceil((trapUntil-now)/1000) + 's'
+    : slowUntil > now ? 'Released · Slowed ' + Math.ceil((slowUntil-now)/1000) + 's'
+    : gameActive && discovered ? 'Cache found!' : '';
+  if (map.dataset.cue !== cue) map.dataset.cue = cue;
+  setTimeout(pulseLoop,40);
+}
+pulseLoop();
+renderScores();
+async function poll(){
+  if(document.hidden||!document.hasFocus())return;
+  if(busy)return;busy=true;
+  try{const r=await fetch('/drive/'+duty,{method:'POST'}),s=await r.json();if(!gameActive&&!discovered&&!trapped&&!slowUntil)$('status').textContent=s.status}
+  catch{if(!gameActive&&!discovered&&!trapped&&!slowUntil)$('status').textContent='Hardware bridge unavailable'}
+  finally{busy=false}
+}
+setInterval(poll,50);poll();
+</script></main></body></html>

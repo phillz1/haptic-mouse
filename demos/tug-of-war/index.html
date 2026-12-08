@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1b1717">
+  <title>Tug of War | Haptic Mouse</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#1b1717;color:#f5eee6;font:16px/1.5 system-ui;padding:24px clamp(16px,5vw,72px)}
+    header,main{max-width:1120px;margin:auto}
+    nav,.topline{display:flex;justify-content:space-between;align-items:center;gap:16px}
+    .topline{flex-wrap:wrap}
+    a{color:#f2b59a}
+    h1{font-size:clamp(2.4rem,7vw,4.5rem);line-height:1;margin:28px 0 10px;letter-spacing:-.05em}
+    .lede{color:#c8b9b1;max-width:78ch;margin-bottom:22px}
+    .setup{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 18px;padding:13px 16px;border:1px solid #634a3d;border-radius:12px;background:#ffffff08}
+    .setup p{color:#d2c4ba;font-size:.9rem}
+    .setup a{font-weight:700;white-space:nowrap}
+    .button{border:0;border-radius:999px;padding:10px 18px;background:#f3b291;color:#2e1d18;font:inherit;font-weight:750;cursor:pointer}
+    .button:disabled{opacity:.45;cursor:not-allowed}
+    .arena{height:min(48vh,390px);min-height:280px;position:relative;overflow:hidden;border:1px solid #634a3d;border-radius:22px;background:linear-gradient(180deg,#30353b 0%,#29343a 55%,#252923 56%,#313127 100%);user-select:none;isolation:isolate}
+    .skyline{position:absolute;z-index:-1;inset:0 0 45%;opacity:.3;background:linear-gradient(140deg,transparent 25%,#10181c 25% 31%,transparent 31%),linear-gradient(40deg,transparent 50%,#11191b 50% 58%,transparent 58%)}
+    .side{position:absolute;top:22px;font-size:.78rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+    .left{left:24px;color:#98d8f4}.right{right:24px;color:#f2c477}
+    .person{position:absolute;top:84px;font-size:3.4rem;filter:drop-shadow(0 5px 5px #0006);transition:filter .2s,transform .2s}
+    .person.left{left:28px}.person.right{right:28px}
+    .arena.p1-leading .person.left,.arena.p2-leading .person.right{filter:drop-shadow(0 0 16px #ffe69c);transform:translateY(-3px)}
+    .rope{position:absolute;left:12%;right:12%;top:58%;height:9px;border-radius:8px;background:linear-gradient(90deg,#7ec1d9,#d7bd83 50%,#e6a956);box-shadow:0 0 15px #e9bf7344}
+    .flag{position:absolute;z-index:2;top:calc(58% - 28px);left:50%;width:4px;height:64px;background:#fff0b5;transition:left .1s;box-shadow:0 0 17px #ffe9a0}
+    .flag:after{content:"";position:absolute;top:0;left:4px;border:9px solid transparent;border-left-color:#f1d985}
+    .zones{position:absolute;inset:54% 12% 15%;pointer-events:none;border-left:2px dashed #ffffff35;border-right:2px dashed #ffffff35}
+    .zone-label{position:absolute;bottom:12px;color:#c8c0ae;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase}
+    .zone-label.a{left:14%}.zone-label.b{right:14%}
+    .readout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+    .pill{border:1px solid #54443c;border-radius:12px;padding:10px 14px;color:#cbbdb4;background:#ffffff05}
+    .pill strong{color:#ffd4a7;font-variant-numeric:tabular-nums}
+    .pill small{display:block;color:#a99b91;font-size:.68rem;letter-spacing:.08em;text-transform:uppercase}
+    .status{color:#ecbc98;min-height:1.5em;margin:14px 0 4px}
+    .connection{color:#b7aaa2;font-size:.85rem;display:grid;gap:4px}
+    .connection span{display:block}
+    @media(max-width:700px){body{padding:16px}.arena{height:42vh;min-height:250px}.readout{grid-template-columns:repeat(2,minmax(0,1fr))}.person{font-size:2.8rem}.side{top:14px}.setup{align-items:flex-start}}
+  </style>
+</head>
+<body>
+  <header>
+    <nav><a href="/">← All demos</a><span>Tug of War · 2 players</span></nav>
+    <h1>Tug of war</h1>
+    <p class="lede">Pair two mice and two haptic mice in <a href="/#multiplayer-setup">Multiplayer Setup</a>. Player 1 sweeps left; Player 2 sweeps right. Sweep the other way to reset your hand. Each pull tugs the shared rope and both devices feel the rising tension.</p>
+  </header>
+  <main>
+    <section class="setup" aria-label="Player setup">
+      <p id="setupStatus">Checking for two assigned mice and two connected haptic mice…</p>
+      <a href="/#multiplayer-setup">Open Multiplayer Setup ↗</a>
+    </section>
+    <div class="topline"><span>PLAYER 1 · PULL LEFT</span><button class="button" id="start" disabled>Start match</button><span>PLAYER 2 · PULL RIGHT</span></div>
+    <div class="arena" id="arena" aria-label="Shared tug of war rope">
+      <div class="skyline"></div>
+      <span class="side left">Player 1</span><span class="side right">Player 2</span>
+      <span class="person left" aria-hidden="true">🧑‍🚀</span><span class="person right" aria-hidden="true">👾</span>
+      <div class="rope"></div><div class="flag" id="flag"></div><div class="zones"></div>
+      <span class="zone-label a">Player 1 wins this side</span><span class="zone-label b">Player 2 wins this side</span>
+    </div>
+    <div class="readout">
+      <div class="pill"><small>Rope tension</small><strong><output id="tension">0</output>%</strong></div>
+      <div class="pill"><small>Player 1 pulls</small><strong><output id="pulls1">0</output></strong></div>
+      <div class="pill"><small>Player 2 pulls</small><strong><output id="pulls2">0</output></strong></div>
+      <div class="pill"><small>Time left</small><strong><output id="time">30</output>s</strong></div>
+      <div class="pill"><small>Player 1 drag</small><strong><output id="duty1">0</output>%</strong></div>
+      <div class="pill"><small>Player 2 drag</small><strong><output id="duty2">0</output>%</strong></div>
+    </div>
+    <p class="status" id="status" role="status">Assign two mice and connect two boards, then start a match.</p>
+    <p class="connection" id="connection" aria-live="polite"></p>
+  </main>
+  <script>
+    const $=id=>document.getElementById(id);
+    const MAX_DUTY=18, MATCH_SECONDS=30;
+    const boards=[null,null];
+    let playing=false, starting=false, tug=0, seconds=MATCH_SECONDS, pulls=[0,0], inPull=[false,false];
+    let duties=[0,0], lastTap=[0,0], activeMice=[null,null], inputBusy=false, setupBusy=false;
+
+    function playerPath(action,player){return '/players/'+(player+1)+'/'+action}
+    async function post(path){
+      const response=await fetch(path,{method:'POST',keepalive:true,signal:AbortSignal.timeout(1500)});
+      if(!response.ok)throw Error('Bridge request failed ('+response.status+').');
+      return response.json();
+    }
+    function paint(){
+      const offset=Math.max(-100,Math.min(100,tug)),pos=50-offset*.42;
+      $('flag').style.left=(12+pos*.76)+'%';
+      $('tension').value=Math.round(Math.abs(offset));
+      $('pulls1').value=pulls[0];$('pulls2').value=pulls[1];$('time').value=seconds;
+      const strain=playing?Math.min(MAX_DUTY,Math.round(1+Math.abs(offset)*.17)):0;
+      duties=[strain,strain];$('duty1').value=strain;$('duty2').value=strain;
+      $('arena').classList.toggle('p1-leading',offset>12);
+      $('arena').classList.toggle('p2-leading',offset< -12);
+    }
+    function releaseBoards(){
+      for(let player=0;player<2;player++)post(playerPath('drive/0/0',player)).catch(()=>{});
+    }
+    function endMatch(winner,message){
+      if(!playing)return;
+      playing=false;duties=[0,0];releaseBoards();paint();
+      if(message)$('status').textContent=message;
+      else if(winner===0){$('status').textContent='Player 1 pulled the flag across the line!';post(playerPath('click',0)).catch(()=>{})}
+      else if(winner===1){$('status').textContent='Player 2 pulled the flag across the line!';post(playerPath('click',1)).catch(()=>{})}
+      else $('status').textContent='Time! The match is a draw.';
+      $('start').disabled=false;$('start').textContent='Play again';
+    }
+    async function verifySetup(){
+      if(setupBusy||playing||starting||document.hidden)return;
+      setupBusy=true;
+      try{
+        const [input,b1,b2]=await Promise.all([
+          post('/players/input'),post(playerPath('status',0)),post(playerPath('status',1))
+        ]);
+        boards[0]=b1;boards[1]=b2;
+        const miceReady=input.status==='ready'&&input.players.every(Boolean);
+        const boardsReady=b1.ready&&b2.ready;
+        $('start').disabled=!(miceReady&&boardsReady);
+        if(!miceReady)$('setupStatus').textContent=input.status==='ready'?'Assign a different physical mouse to each player in Multiplayer Setup.':input.status+' Open Multiplayer Setup to start mouse input.';
+        else if(!boardsReady)$('setupStatus').textContent='Mice assigned. Connect one haptic mouse to each player in Multiplayer Setup.';
+        else $('setupStatus').textContent='Both mice and both haptic devices are ready.';
+        $('connection').textContent='Player 1 board: '+(b1.status||'not connected')+' · Player 2 board: '+(b2.status||'not connected');
+      }catch(error){$('setupStatus').textContent='Demo bridge unavailable. Start Launch Demo.command and reload this page.';$('connection').textContent=error.message;$('start').disabled=true}
+      finally{setupBusy=false}
+    }
+    async function begin(){
+      if(playing||starting)return;
+      starting=true;
+      $('start').disabled=true;
+      try{
+        const [input,b1,b2]=await Promise.all([
+          post('/players/input/reset'),post(playerPath('status',0)),post(playerPath('status',1))
+        ]);
+        if(input.status!=='ready'||!input.players.every(Boolean)||!b1.ready||!b2.ready){
+          $('status').textContent='Set up two mice and connect both haptic mice before starting.';
+          return;
+        }
+        activeMice=input.players.slice();boards[0]=b1;boards[1]=b2;
+        tug=0;seconds=MATCH_SECONDS;pulls=[0,0];inPull=[false,false];lastTap=[0,0];playing=true;
+        $('start').textContent='Match in progress';$('status').textContent='Pull outward to move the flag to your side. Sweep back to reset.';paint();
+      }catch(error){$('status').textContent='Could not start: '+error.message}
+      finally{starting=false;if(!playing)verifySetup()}
+    }
+    function handleMotion(player,delta){
+      if(!delta||!playing)return;
+      const dx=delta[0]||0, towardSide=player===0?-dx:dx, sign=player===0?1:-1;
+      if(towardSide < -2){inPull[player]=false;return}
+      if(towardSide<=0)return;
+      tug=Math.max(-100,Math.min(100,tug+sign*Math.min(7,towardSide*.035)));
+      if(towardSide>=4&&!inPull[player]){
+        inPull[player]=true;pulls[player]++;const now=performance.now();
+        if(now-lastTap[player]>220){lastTap[player]=now;post(playerPath('click',player)).catch(()=>{})}
+      }
+      paint();
+      if(tug>=100)endMatch(0);
+      else if(tug<=-100)endMatch(1);
+    }
+    async function pollMice(){
+      if(inputBusy||document.hidden)return;
+      inputBusy=true;
+      try{
+        const input=await post('/players/input');
+        if(playing){
+          if(input.status!=='ready'||!input.players.every(Boolean)||input.players.some((id,i)=>id!==activeMice[i])){
+            endMatch(null,'Mouse input changed or disconnected. Recheck Multiplayer Setup.');
+          }else if(input.fresh){input.motion.forEach((delta,player)=>handleMotion(player,delta))}
+        }
+      }catch(error){if(playing)endMatch(null,'Mouse input lost: '+error.message)}
+      finally{inputBusy=false}
+    }
+    let controlBusy=false;
+    async function sendTension(){
+      if(!playing||controlBusy||document.hidden)return;
+      controlBusy=true;
+      try{
+        const requests=await Promise.all([0,1].map(player=>post(playerPath('drive/'+duties[player]+'/0',player))));
+        requests.forEach((state,player)=>{boards[player]=state});
+        if(requests.some(state=>!state.ready))endMatch(null,'A haptic mouse disconnected. Reconnect both devices to continue.');
+      }catch(error){if(playing)endMatch(null,'Haptic connection lost: '+error.message)}
+      finally{controlBusy=false}
+    }
+    $('start').addEventListener('click',begin);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)endMatch(null,'Match stopped when the page lost focus.');else verifySetup()});
+    window.addEventListener('blur',()=>{if(playing)endMatch(null,'Match stopped when the page lost focus.')});
+    window.addEventListener('pagehide',releaseBoards);
+    setInterval(()=>{if(playing){seconds--;paint();if(seconds<=0)endMatch(tug>0?0:tug<0?1:null)}},1000);
+    setInterval(pollMice,28);setInterval(sendTension,50);setInterval(verifySetup,800);
+    paint();verifySetup();
+  </script>
+</body>
+</html>

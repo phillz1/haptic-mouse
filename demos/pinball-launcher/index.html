@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#151620"><title>Pinball Launcher | Haptic Mouse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151620;color:#f1eff7;font:16px/1.5 system-ui;padding:28px clamp(20px,6vw,88px)}header,main{max-width:1080px;margin:auto}nav{display:flex;justify-content:space-between}a{color:#d9b9fa}h1{font-size:clamp(2.5rem,8vw,5rem);line-height:1;margin:40px 0 14px;letter-spacing:-.05em}.lede{color:#bcb9cb;max-width:65ch}.cabinet{margin:32px 0 14px;border:1px solid #51415f;border-radius:22px;overflow:hidden;background:#201b2d;box-shadow:0 20px 60px #0007}canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}.readout{display:flex;gap:12px;flex-wrap:wrap}.pill{border:1px solid #484252;border-radius:999px;padding:9px 16px;color:#c9c3d1}.pill strong{color:#edc8ff}.status{color:#c4a7d8;font-size:.92rem}.connection{color:#988d9c;font-size:.85rem}.cta{font:inherit;color:#17121d;background:#efc5ff;border:0;border-radius:999px;padding:8px 15px;cursor:pointer;font-weight:700}.player{display:flex;align-items:center;gap:10px;margin:12px 0;color:#c9c3d1}.player input{font:inherit;color:#fff;background:#211d2b;border:1px solid #554b62;border-radius:9px;padding:8px 11px;max-width:230px}.scores{margin-top:22px;border:1px solid #484252;border-radius:16px;padding:16px 20px;max-width:480px}.scores h2{font-size:1.1rem;margin:0 0 8px}.scores ol{margin:0;padding-left:1.6rem}.scores li{padding:3px 0;color:#c9c3d1}.scores li span{float:right;color:#edc8ff;font-variant-numeric:tabular-nums}
+
+body{padding:14px clamp(12px,2vw,32px);min-height:100dvh}
+header,main{max-width:none}nav{align-items:center;gap:12px}nav a,#fullscreen{font:600 .83rem system-ui}
+#fullscreen{color:inherit;border:1px solid currentColor;background:transparent;border-radius:8px;padding:8px 12px;cursor:pointer}
+h1{font-size:clamp(1.5rem,3vw,2.6rem);margin:0}.lede{max-width:none;margin:6px 0 14px}
+main{display:grid;grid-template-columns:minmax(210px,245px) 1fr;gap:16px;height:calc(100dvh - 110px);min-height:320px}
+aside{overflow:auto;padding:16px;background:#ffffff08;border:1px solid #ffffff24;border-radius:14px}
+.player{display:grid;margin:0 0 10px;font-size:.86rem}.player input,.cta{width:100%;max-width:none}.cta:disabled{opacity:.65}
+.readout{margin-top:18px;gap:0;display:grid}.pill{border:0;border-bottom:1px solid #ffffff20;border-radius:0;padding:5px 0;display:flex;align-items:center;justify-content:space-between;font-size:.84rem}.pill strong{font-variant-numeric:tabular-nums}
+.pill:has(#score),.pill:has(#timeLeft){order:-1;font-size:1rem}.pill:has(#score) strong,.pill:has(#timeLeft) strong{font-size:2.3rem}
+.scores{margin-top:14px;padding:10px}.scores h2{font-size:.85rem}
+.map,.cabinet{margin:0;height:100%;min-height:0;border-radius:14px}.cabinet{display:grid;place-items:center;container-type:size;background:#191c2d}
+canvas{width:min(100cqw,180cqh);height:auto}
+.map[data-cue]:not([data-cue=""])::after{content:attr(data-cue);position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#36241d;color:#fff2cc;border:2px solid #efbf76;border-radius:10px;padding:7px 15px;font-weight:750;white-space:nowrap;pointer-events:none}
+.map:has(.trapped){outline:3px solid #ff8c73;outline-offset:-4px}
+@media(max-width:700px){main{display:flex;flex-direction:column;height:auto}.map,.cabinet{order:-1;height:54dvh;flex:none}aside{overflow:visible}.lede{font-size:.85rem}.scores{max-width:none}}
+@media(max-width:700px){
+ main{gap:10px}aside{display:contents}form{order:-3;display:flex;align-items:end;gap:8px}
+ .player{flex:1;min-width:0;margin:0}.player input{min-width:0}.cta{width:auto}
+ .readout{order:-2;display:flex;align-items:center;gap:10px;margin:0}
+ .pill{gap:4px}.pill:has(#score) strong,.pill:has(#timeLeft) strong{font-size:1.4rem}
+ .status,.connection,.scores{margin:0}
+}
+</style></head><body>
+<header><nav><a href="/">← All demos</a><h1>Pinball launcher</h1><button id="fullscreen" type="button">Full screen</button></nav><p class="lede">Pull down in the launch lane and release. Gold bumpers earn points. The red bumper costs 20.</p></header>
+<main><aside><form id="entry"><label class="player">Player name (optional) <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Guest"></label><button class="cta" id="reset">Start game</button></form><div class="readout"><div class="pill">Pull power <strong><output id="power">0</output>%</strong></div><div class="pill">Score <strong><output id="score">0</output></strong></div><div class="pill">Bumper hits <strong><output id="hits">0</output></strong></div><div class="pill">Balls left <strong><output id="balls">0</output></strong></div></div><p class="status" id="status" role="status">Start a game to launch your first ball.</p><p class="connection" id="connection">Hardware feedback offline</p><section class="scores" aria-live="polite"><h2>High scores · this browser</h2><ol id="leaderboard"></ol></section></aside><div class="cabinet"><canvas id="game" width="900" height="500" aria-label="Pinball table. Pull the ball back and release to launch."></canvas></div></main>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),$=id=>document.getElementById(id),W=900,H=500,MAX_BALLS=3,SCORES_KEY='haptic-pinball-high-scores-v1',ball={x:450,y:424,vx:0,vy:0,r:12},bumpers=[{x:280,y:150,r:36},{x:570,y:175,r:43},{x:420,y:285,r:32},{x:720,y:330,r:28},{x:540,y:292,r:26,penalty:true}];let duty=0,held=false,launched=false,gameActive=false,anchorX=450,anchorY=424,pullX=450,pullY=424,launchX=450,score=0,hits=0,ballsLeft=0,lastHit=0,busy=false,scoreSaved=false;
+function coords(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+function readScores(){try{const data=JSON.parse(localStorage.getItem(SCORES_KEY)||'[]');return Array.isArray(data)?data.filter(row=>row&&typeof row.name==='string'&&Number.isFinite(row.score)&&row.score>=0):[]}catch{return[]}}
+function renderScores(){const rows=readScores().sort((a,b)=>b.score-a.score).slice(0,5),list=$('leaderboard');list.replaceChildren();if(!rows.length){const li=document.createElement('li');li.textContent='No scores yet — play a game!';list.append(li);return}for(const row of rows){const li=document.createElement('li'),value=document.createElement('span');li.textContent=row.name;value.textContent=String(row.score);li.append(value);list.append(li)}}
+function targetValue(target){if(target.penalty)return -20;const distances=bumpers.map(b=>Math.hypot(b.x-launchX,b.y-(H-76))),max=Math.max(...distances,1);return 10+Math.round(40*Math.hypot(target.x-launchX,target.y-(H-76))/max)}
+function updateReadout(){$('score').value=score;$('hits').value=hits;$('balls').value=ballsLeft}
+function resetBall(){held=false;launched=false;duty=0;ball.x=450;ball.y=424;ball.vx=ball.vy=0;anchorX=pullX=ball.x;anchorY=pullY=ball.y;$('power').value=0}
+function startGame(){if(gameActive)return;$('playerName').readOnly=true;score=0;hits=0;ballsLeft=MAX_BALLS;gameActive=true;scoreSaved=false;launchX=450;resetBall();updateReadout();$('reset').textContent='Game in progress';$('reset').disabled=true;$('status').textContent='Three balls. Pull down on the ball to launch.'}
+function saveScore(){if(scoreSaved)return;scoreSaved=true;$('reset').disabled=false;$('reset').textContent='Play again';$('playerName').readOnly=false;if(score<=0){$('status').textContent='Game over. Final score: 0.';return}const name=$('playerName').value.trim().replace(/\s+/g,' ').slice(0,16)||'Guest',rows=readScores();rows.push({name,score,when:Date.now()});rows.sort((a,b)=>b.score-a.score);try{localStorage.setItem(SCORES_KEY,JSON.stringify(rows.slice(0,20)))}catch{}renderScores();$('status').textContent=`Game over, ${name}! Final score: ${score}.`}
+function drainBall(){ballsLeft--;updateReadout();if(ballsLeft<=0){gameActive=false;resetBall();saveScore()}else{resetBall();$('status').textContent=`Ball drained. ${ballsLeft} ${ballsLeft===1?'ball':'balls'} left.`}}
+canvas.addEventListener('pointerdown',e=>{const p=coords(e);if(gameActive&&!launched&&!held&&p.y>H-100){held=true;anchorX=ball.x=p.x;launchX=p.x;anchorY=p.y;pullX=p.x;pullY=p.y;canvas.setPointerCapture(e.pointerId)}});
+canvas.addEventListener('pointermove',e=>{if(!held)return;const p=coords(e);pullX=p.x;pullY=p.y;const amount=Math.max(0,Math.min(1,(pullY-anchorY)/68));duty=Math.round(amount*18);$('power').value=Math.round(amount*100)});
+canvas.addEventListener('pointerup',()=>{if(!held)return;held=false;const dx=pullX-anchorX,dy=Math.max(0,pullY-anchorY),power=Math.min(1,dy/68);if(power>.04){launched=true;ball.vx=-dx*.052;ball.vy=-(4.5+power*11);fetch('/click',{method:'POST'}).catch(()=>{});$('status').textContent='Ball launched! Distant bumpers are worth more.'}else $('status').textContent='Pull farther back to charge the launcher.';duty=0;$('power').value=0});
+canvas.addEventListener('pointercancel',()=>{held=false;duty=0;$('power').value=0});$('entry').addEventListener('submit', event => {
+  event.preventDefault();
+  startGame();
+});
+const fullButton = $('fullscreen');
+fullButton.hidden = !document.fullscreenEnabled;
+fullButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { $('status').textContent = 'Full screen is unavailable in this window.'; }
+};
+document.addEventListener('fullscreenchange', () => {
+  fullButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+});
+function draw(){ctx.clearRect(0,0,W,H);const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#30243e');bg.addColorStop(1,'#191c2d');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);ctx.strokeStyle='#9579b0';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(85,20);ctx.lineTo(85,390);ctx.quadraticCurveTo(100,460,180,470);ctx.lineTo(720,470);ctx.quadraticCurveTo(800,460,815,390);ctx.lineTo(815,20);ctx.stroke();ctx.strokeStyle='#675476';ctx.lineWidth=2;for(let i=0;i<8;i++){ctx.beginPath();ctx.moveTo(115+i*92,455);ctx.lineTo(160+i*76,40);ctx.stroke()}for(const b of bumpers){const points=targetValue(b),g=ctx.createRadialGradient(b.x-8,b.y-8,2,b.x,b.y,b.r);g.addColorStop(0,'#fff0b3');g.addColorStop(.35,b.penalty?'#ff7567':'#ffc75b');g.addColorStop(1,b.penalty?'#b83b37':'#d18b39');ctx.fillStyle=g;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle=b.litUntil>performance.now()?'white':(b.penalty?'#ff9985':'#ffe5a2');ctx.lineWidth=b.litUntil>performance.now()?8:3;ctx.stroke();ctx.fillStyle='#3a2446';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText(points>0?'+'+points:String(points),b.x,b.y+5)}ctx.fillStyle='#d5bfec';ctx.font='13px system-ui';ctx.textAlign='left';ctx.fillText('PULL DOWN TO LAUNCH',105,430);ctx.fillText('BUMPER ALLEY · FARTHER = MORE',105,45);if(held){ctx.strokeStyle='#f2d575';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(ball.x,ball.y);ctx.lineTo(pullX,pullY);ctx.stroke();ctx.fillStyle='#f2d575';ctx.fillRect(anchorX-30,anchorY,60,8)}const glow=ctx.createRadialGradient(ball.x-4,ball.y-5,1,ball.x,ball.y,ball.r*1.8);glow.addColorStop(0,'#fff');glow.addColorStop(.35,'#fff1ad');glow.addColorStop(1,'#ed82d1');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fill()}
+function frame(){if(launched){ball.vy+=.23;ball.x+=ball.vx;ball.y+=ball.vy;if(ball.x<100||ball.x>800){ball.x=Math.max(100,Math.min(800,ball.x));ball.vx*=-.78}if(ball.y<25){ball.y=25;ball.vy=Math.abs(ball.vy)*.75}for(const b of bumpers){const dx=ball.x-b.x,dy=ball.y-b.y,d=Math.hypot(dx,dy),min=ball.r+b.r;if(d<min){const nx=dx/(d||1),ny=dy/(d||1);ball.x=b.x+nx*(min+1);ball.y=b.y+ny*(min+1);const dot=ball.vx*nx+ball.vy*ny;ball.vx-=2*dot*nx;ball.vy-=2*dot*ny;ball.vx*=1.06;ball.vy*=1.06;const now=performance.now();if(now-lastHit>180){lastHit=now;b.litUntil=now+480;if(b.penalty)setTimeout(()=>fetch('/click',{method:'POST'}).catch(()=>{}),160);const points=targetValue(b);score=Math.max(0,score+points);hits++;updateReadout();fetch('/click',{method:'POST'}).catch(()=>{});$('status').textContent=b.penalty?'Penalty bumper! −20 points (minimum score 0).':`Bumper hit! +${points} points.`}}}if(ball.y>H+25)drainBall()}draw();requestAnimationFrame(frame)}requestAnimationFrame(frame);
+renderScores();
+async function poll(){if(busy)return;busy=true;try{const r=await fetch('/drive/'+duty,{method:'POST'}),s=await r.json();$('connection').textContent=s.status}catch{$('connection').textContent='Hardware bridge unavailable'}finally{busy=false}}setInterval(poll,50);poll();
+</script></main></body></html>
