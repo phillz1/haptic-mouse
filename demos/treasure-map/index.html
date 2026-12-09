@@ -91,48 +91,63 @@ canvas{width:min(100cqw,180cqh);height:auto}
  .status,.connection,.scores{margin:0}
 }
 </style></head><body>
-<header><nav><a href="/">← All demos</a><h1>Treasure map</h1><button id="fullscreen" type="button">Full screen</button></nav><p class="lede">Sweep the island to find caches. A brighter signal and faster taps mean you’re close.</p></header>
+<header><nav><a href="/">← All demos</a><h1>Treasure map</h1><button id="sound" type="button" class="cta">Mute sound</button><button id="fullscreen" type="button">Full screen</button></nav><p class="lede">Sweep the island to find caches. A brighter signal and faster taps mean you’re close.</p></header>
 <main><aside><form id="entry"><label class="player">Player name (optional) <input id="playerName" maxlength="16" autocomplete="nickname" placeholder="Guest"></label><button class="cta" id="start">Start hunt</button></form><div class="readout"><div class="pill">Signal <strong><output id="strength">—</output></strong></div><div class="pill">Magnet drive <strong><output id="duty">0</output>%</strong></div><div class="pill">Haptic cue <strong><output id="pulseRate">Waiting</output></strong></div><div class="pill">Vibration taps <strong><output id="pulseCount">0</output></strong></div><div class="pill">Mines hit <strong><output id="traps">0</output></strong></div><div class="pill">Caches found <strong><output id="found">0</output></strong></div><div class="pill">Time left <strong><output id="timeLeft">60</output>s</strong></div></div><p class="status" id="status" role="status">Start a 60-second hunt. Find as many caches as you can.</p><section class="scores" aria-live="polite"><h2>High scores · this browser</h2><ol id="leaderboard"></ol></section></aside><div class="map" id="map" aria-label="Illustrated treasure island map"><div class="shore"></div><div class="land"></div><div class="trail"></div><div class="map-marks" id="mapMarks"></div><span class="compass" aria-hidden="true"><b>N</b><span>✦</span><small>S</small></span><span class="landmark camp-mark" aria-hidden="true"><i>⌂</i><small>OLD CAMP</small></span><span class="landmark palms" aria-hidden="true"><i>♣♣</i><small>PALM GROVE</small></span><span class="landmark wreck" aria-hidden="true"><i>⚓</i><small>SHIPWRECK</small></span><span class="landmark volcano" aria-hidden="true"><i>♧</i><small>VOLCANO</small></span><span class="landmark cave" aria-hidden="true"><i>◒</i><small>HIDDEN CAVE</small></span><span class="ship" aria-hidden="true">⛵</span><span class="label cove">TURTLE COVE</span><span class="mine" data-x=".20" data-y=".31" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".38" data-y=".58" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".86" data-y=".54" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".31" data-y=".49" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".56" data-y=".51" aria-label="Hidden magnetic mine">✹</span><span class="mine" data-x=".74" data-y=".53" aria-label="Hidden magnetic mine">✹</span><span class="signal" id="signal"></span><span class="you-here" id="youHere">YOU ARE HERE</span><span class="treasure" id="treasure" aria-label="Cache discovered"><span class="cache-chest"></span><i class="gold-fleck fleck-a">✦</i><i class="gold-fleck fleck-b">✦</i><i class="gold-fleck fleck-c">✦</i><i class="gold-fleck fleck-d">✦</i></span></div></main>
+<audio id="countdown-audio" src="countdown.mp3?v=2" preload="auto"></audio>
+<script src="../sound.js"></script>
 <script>
 const $=id=>document.getElementById(id),map=$('map'),signal=$('signal'),treasure=$('treasure'),mapMarks=$('mapMarks'),youHere=$('youHere'),SCORES_KEY='haptic-treasure-map-high-scores-v1',HUNT_MS=60000;
 const mines=[...map.querySelectorAll('.mine')].map(el=>({el,x:Number(el.dataset.x),y:Number(el.dataset.y),spent:false}));
 const islandOutline=[[.10,.08],[.75,.05],[.87,.15],[.83,.30],[.91,.40],[.86,.57],[.79,.67],[.82,.80],[.61,.88],[.48,.78],[.34,.86],[.20,.78],[.11,.65],[.15,.51],[.06,.38],[.12,.25]];
-let duty=0,discovered=false,busy=false,proximity=0,searchActive=false,nextPulseAt=0,pulseCount=0,gameActive=false,scoreSaved=false,found=0,huntEndsAt=0,targetX=.73,targetY=.35;
-let cursorX=null,cursorY=null,lastRawX=null,lastRawY=null,trapped=false,trapUntil=0,slowUntil=0,trapCount=0;
-let blastTimers=[];
+let duty=0,discovered=false,busy=false,proximity=0,searchActive=false,lastPulseAt=-Infinity,pulseCount=0,gameActive=false,scoreSaved=false,found=0,huntEndsAt=0,targetX=.73,targetY=.35;
+let cursorX=null,cursorY=null,countdownSecond=60,trapped=false,trapUntil=0,slowUntil=0,trapCount=0;
+let blastTimers=[], discoveryTimers=[];
+const discoveryThreshold=.91, signalThreshold=.12;
+const cachePulsePeriod=strength=>{
+  const progress=clamp((strength-signalThreshold)/(discoveryThreshold-signalThreshold));
+  return 180+1220*(1-progress**2);
+};
 for(const mine of mines){mine.el.style.left=mine.x*100+'%';mine.el.style.top=mine.y*100+'%'}
 const clamp=n=>Math.max(0,Math.min(1,n));
 
-function pulse(){pulseCount++;$('pulseCount').value=pulseCount;fetch('/click',{method:'POST'}).catch(()=>{})}
+function voiceCountdownActive(){
+  return gameActive && huntEndsAt-performance.now()<=10000;
+}
+function playHuntCue(name){
+  if(!voiceCountdownActive())demoSound.cue(name);
+}
+function pulse(){if(!gameActive||voiceCountdownActive())return;pulseCount++;$('pulseCount').value=pulseCount;fetch('/click',{method:'POST'}).catch(()=>{})}
 function readScores(){try{const data=JSON.parse(localStorage.getItem(SCORES_KEY)||'[]');return Array.isArray(data)?data.filter(row=>row&&typeof row.name==='string'&&Number.isFinite(row.score)&&row.score>=0):[]}catch{return[]}}
 function renderScores(){const rows=readScores().sort((a,b)=>b.score-a.score).slice(0,5),list=$('leaderboard');list.replaceChildren();if(!rows.length){const li=document.createElement('li');li.textContent='No scores yet — start a hunt!';list.append(li);return}for(const row of rows){const li=document.createElement('li'),value=document.createElement('span');li.textContent=row.name;value.textContent=String(row.score);li.append(value);list.append(li)}}
 function onIsland(x,y){let inside=false;for(let i=0,j=islandOutline.length-1;i<islandOutline.length;j=i++){const [xi,yi]=islandOutline[i],[xj,yj]=islandOutline[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside}return inside}
 function placeCache(){for(let tries=0;tries<200;tries++){const x=.10+Math.random()*.81,y=.08+Math.random()*.82;if(onIsland(x,y)&&mines.every(m=>Math.hypot((x-m.x)*map.clientWidth,(y-m.y)*map.clientHeight)>60)){targetX=x;targetY=y;treasure.style.left=x*100+'%';treasure.style.top=y*100+'%';return}}targetX=.65;targetY=.35;treasure.style.left=targetX*100+'%';treasure.style.top=targetY*100+'%'}
 function addTreasureMark(){const mark=document.createElement('span');mark.className='treasure-mark';mark.setAttribute('aria-hidden','true');mark.textContent='×';mark.style.left=targetX*100+'%';mark.style.top=targetY*100+'%';mapMarks.append(mark)}
-function endHunt(){if(!gameActive)return;gameActive=false;map.classList.remove('hunting');trapped=false;slowUntil=0;duty=0;searchActive=false;signal.classList.remove('visible','trapped');youHere.classList.remove('visible');$('start').disabled=false;$('start').textContent='Play again';$('playerName').readOnly=false;if(scoreSaved)return;scoreSaved=true;if(found>0){const name=$('playerName').value.trim().replace(/\s+/g,' ').slice(0,16)||'Guest',rows=readScores();rows.push({name,score:found,when:Date.now()});rows.sort((a,b)=>b.score-a.score);try{localStorage.setItem(SCORES_KEY,JSON.stringify(rows.slice(0,20)))}catch{}renderScores();$('status').textContent=`Time! ${name} found ${found} ${found===1?'cache':'caches'}.`}else $('status').textContent='Time! No caches found this hunt.'}
-function startHunt(){if(gameActive)return;$('playerName').readOnly=true;found=0;trapCount=0;pulseCount=0;discovered=false;scoreSaved=false;trapped=false;slowUntil=0;duty=0;searchActive=false;lastRawX=lastRawY=null;cursorX=cursorY=null;huntEndsAt=performance.now()+HUNT_MS;gameActive=true;map.classList.add('hunting');mapMarks.replaceChildren();for(const mine of mines){mine.spent=false;mine.el.classList.remove('spent','revealed')}placeCache();treasure.classList.remove('found');$('found').value=0;$('traps').value=0;$('pulseCount').value=0;$('timeLeft').value=60;$('start').disabled=true;$('start').textContent='Hunt in progress';$('status').textContent='Find as many caches as you can before time runs out.'}
+function endHunt(){if(!gameActive)return;gameActive=false;releaseControls();map.classList.remove('hunting');trapped=false;slowUntil=0;duty=0;searchActive=false;signal.classList.remove('visible','trapped');youHere.classList.remove('visible');$('start').disabled=false;$('start').textContent='Play again';$('playerName').readOnly=false;if(scoreSaved)return;scoreSaved=true;if(found>0){const name=$('playerName').value.trim().replace(/\s+/g,' ').slice(0,16)||'Guest',rows=readScores();rows.push({name,score:found,when:Date.now()});rows.sort((a,b)=>b.score-a.score);try{localStorage.setItem(SCORES_KEY,JSON.stringify(rows.slice(0,20)))}catch{}renderScores();$('status').textContent=`Time! ${name} found ${found} ${found===1?'cache':'caches'}.`}else $('status').textContent='Time! No caches found this hunt.'}
+function startHunt(){if(gameActive)return;$('playerName').readOnly=true;found=0;trapCount=0;pulseCount=0;discovered=false;scoreSaved=false;trapped=false;slowUntil=0;duty=0;searchActive=false;cursorX=cursorY=null;countdownSecond=60;lastPulseAt=-Infinity;huntEndsAt=performance.now()+HUNT_MS;gameActive=true;map.classList.add('hunting');mapMarks.replaceChildren();for(const mine of mines){mine.spent=false;mine.el.classList.remove('spent','revealed')}placeCache();treasure.classList.remove('found');$('found').value=0;$('traps').value=0;$('pulseCount').value=0;$('timeLeft').value=60;$('start').disabled=true;$('start').textContent='Hunt in progress';$('status').textContent='Click the map to steer. Press Esc to release the cursor.'}
 function mineBlast(mine){
+  playHuntCue('treasureExplosion');
   mine.el.classList.add('revealed');
   setTimeout(()=>mine.el.classList.remove('revealed'),700);
   blastTimers=[0,120,240,360,480].map(delay=>setTimeout(pulse,delay));
 }
-function discoveryCue(){if(discovered||!gameActive)return;discovered=true;found++;addTreasureMark();searchActive=false;duty=0;$('found').value=found;$('pulseRate').value='Found · 3 taps';$('status').textContent=`Cache found! ${found} ${found===1?'cache':'caches'} so far.`;for(const delay of [0,160,320])setTimeout(pulse,delay);setTimeout(()=>{if(!gameActive)return;treasure.classList.remove('found');placeCache();discovered=false;lastRawX=lastRawY=null},1000)}
+function discoveryCue(){if(discovered||!gameActive)return;discovered=true;playHuntCue('finish');found++;addTreasureMark();searchActive=false;duty=0;$('found').value=found;$('pulseRate').value=voiceCountdownActive()?'Found':'Found · 3 taps';$('status').textContent=`Cache found! ${found} ${found===1?'cache':'caches'} so far.`;discoveryTimers=[0,160,320].map(delay=>setTimeout(pulse,delay));discoveryTimers.push(setTimeout(()=>{if(!gameActive)return;treasure.classList.remove('found');placeCache();discovered=false;lastPulseAt=-Infinity},1000))}
 function updateMarker(){signal.style.left=cursorX*100+'%';signal.style.top=cursorY*100+'%';youHere.style.left=Math.max(.08,Math.min(.92,cursorX))*100+'%';youHere.style.top=Math.max(.12,Math.min(.94,cursorY))*100+'%';signal.classList.add('visible');youHere.classList.add('visible')}
 function updateSearch(){
   const distance=Math.hypot((cursorX-targetX)*1.35,cursorY-targetY),strength=Math.max(0,1-distance/.78);
-  proximity=strength;searchActive=true;duty=slowUntil>performance.now()?18:Math.round(1+strength*17);
+  proximity=strength;searchActive=true;duty=slowUntil>performance.now()?18:0;
   $('strength').value=Math.round(strength*100)+'%';$('duty').value=duty;
   signal.style.setProperty('--heat-hue',(194-strength*48).toFixed(1));
   signal.style.setProperty('--heat-lightness',(55+strength*15).toFixed(1)+'%');
   signal.style.setProperty('--halo',(7+strength*25).toFixed(1)+'px');
-  if(strength<.12){nextPulseAt=0;$('pulseRate').value='Waiting'}
-  else{const period=1400-(strength-.12)/.88*1050;$('pulseRate').value='Every '+(period/1000).toFixed(1)+' s'}
-  if(strength>.91&&!discovered){discoveryCue();treasure.classList.add('found')}
+  if(voiceCountdownActive())$('pulseRate').value='Silent';
+  else if(strength<signalThreshold){lastPulseAt=-Infinity;$('pulseRate').value='Waiting'}
+  else{const period=cachePulsePeriod(strength);$('pulseRate').value='Every '+(period/1000).toFixed(1)+' s'}
+  if(strength>discoveryThreshold&&!discovered){discoveryCue();treasure.classList.add('found')}
 }
 function triggerMine(mine,now){
   mine.spent=true;mine.el.classList.add('spent');mineBlast(mine);trapCount++;$('traps').value=trapCount;
-  trapped=true;trapUntil=now+3000;slowUntil=0;duty=100;proximity=0;searchActive=false;nextPulseAt=0;
-  signal.classList.add('trapped');$('pulseRate').value='Blast · 5 taps';$('duty').value=100;
+  trapped=true;trapUntil=now+3000;slowUntil=0;duty=100;proximity=0;searchActive=false;lastPulseAt=-Infinity;
+  signal.classList.add('trapped');$('pulseRate').value=voiceCountdownActive()?'Blast':'Blast · 5 taps';$('duty').value=100;
   $('status').textContent='Magnetic mine! Stuck at full drive for 3 seconds.';
 }
 function hitMine(){
@@ -140,14 +155,14 @@ function hitMine(){
   return mines.find(m=>!m.spent&&Math.hypot((cursorX-m.x)*map.clientWidth,(cursorY-m.y)*map.clientHeight)<27)||null;
 }
 function move(e){
-  if(!gameActive)return;
-  const r=map.getBoundingClientRect(),rawX=clamp((e.clientX-r.left)/r.width),rawY=clamp((e.clientY-r.top)/r.height),now=performance.now();
-  if(lastRawX===null){lastRawX=rawX;lastRawY=rawY;if(cursorX===null){cursorX=rawX;cursorY=rawY}}
-  else{
-    const scale=trapped?0:(slowUntil>now?0.25:1);
-    cursorX=clamp(cursorX+(rawX-lastRawX)*scale);cursorY=clamp(cursorY+(rawY-lastRawY)*scale);
-    lastRawX=rawX;lastRawY=rawY;
-  }
+  if(!gameActive||document.pointerLockElement!==map)return;
+  const now=performance.now();
+  const distance=Math.hypot(e.movementX,e.movementY);
+  if(!distance)return;
+  // Keep a spurious event from sweeping the cursor across the map.
+  const scale=Math.min(1,48/distance)*(trapped?0:slowUntil>now?.25:1);
+  cursorX=clamp(cursorX+e.movementX*scale/map.clientWidth);
+  cursorY=clamp(cursorY+e.movementY*scale/map.clientHeight);
   updateMarker();
   if(discovered)return;
   if(trapped){duty=100;$('duty').value=100;return}
@@ -155,15 +170,41 @@ function move(e){
   if(mine){triggerMine(mine,now);return}
   updateSearch();
 }
-function leaveMap(){
-  searchActive=false;proximity=0;nextPulseAt=0;lastRawX=lastRawY=null;
-  youHere.classList.remove('visible');if(!trapped){signal.classList.remove('visible','trapped');if(!slowUntil)duty=0}
-  $('strength').value='—';$('duty').value=duty;
-  if(!discovered&&!trapped&&!slowUntil)$('pulseRate').value='Waiting';
-}
-map.addEventListener('pointermove',move);map.addEventListener('pointerleave',leaveMap);
+map.addEventListener('click',async event=>{
+  if(!gameActive||document.pointerLockElement===map)return;
+  const rect=map.getBoundingClientRect();
+  cursorX ??= clamp((event.clientX-rect.left)/rect.width);
+  cursorY ??= clamp((event.clientY-rect.top)/rect.height);
+  try {
+    if(!map.requestPointerLock)throw new Error('Pointer lock unavailable');
+    await map.requestPointerLock();
+  } catch {
+    $('status').textContent='Mouse capture is unavailable in this window.';
+  }
+});
+document.addEventListener('pointerlockerror',()=>{
+  if(gameActive)$('status').textContent='Mouse capture is unavailable in this window.';
+});
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement===map){
+    if(!gameActive){document.exitPointerLock();return}
+    updateMarker();
+    $('status').textContent='Find caches before time runs out. Press Esc to release the cursor.';
+  }else{
+    releaseOnBlur();
+    if(gameActive)$('status').textContent='Click the map to resume steering.';
+  }
+});
+document.addEventListener('mousemove',move);
 $('entry').addEventListener('submit', event => {
   event.preventDefault();
+  // Authorize timed media playback with the same gesture that starts the hunt.
+  const countdown=$('countdown-audio');
+  countdown.muted=true;
+  countdown.play().catch(()=>{});
+  countdown.pause();
+  countdown.currentTime=0;
+  countdown.muted=false;
   startHunt();
 });
 const fullButton = $('fullscreen');
@@ -178,24 +219,49 @@ document.addEventListener('fullscreenchange', () => {
   fullButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
 });
 function releaseOnBlur(){
-  for(const timer of blastTimers)clearTimeout(timer);blastTimers=[];
-  const wasTrapped=trapped||slowUntil>performance.now();trapped=false;slowUntil=0;duty=0;searchActive=false;proximity=0;nextPulseAt=0;
-  signal.classList.remove('visible','trapped');youHere.classList.remove('visible');lastRawX=lastRawY=null;
+  for(const timer of [...blastTimers,...discoveryTimers.slice(0,3)])clearTimeout(timer);
+  blastTimers=[];
+  if(!gameActive){
+    clearTimeout(discoveryTimers[3]);
+    discoveryTimers=[];
+  }
+  const wasTrapped=trapped||slowUntil>performance.now();trapped=false;slowUntil=0;duty=0;searchActive=false;proximity=0;lastPulseAt=-Infinity;
+  signal.classList.remove('visible','trapped');youHere.classList.remove('visible');
   $('duty').value=0;if(!discovered)$('pulseRate').value='Waiting';
   if(wasTrapped)$('status').textContent='Mine effect released because the demo lost focus.';
 }
-window.addEventListener('blur',releaseOnBlur);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseOnBlur()});
+function releaseControls(){
+  releaseOnBlur();
+  if(document.pointerLockElement===map)document.exitPointerLock();
+}
+window.addEventListener('blur',releaseControls);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseControls()});
 
 function pulseLoop(){
   const now=performance.now();
-  if(gameActive){const left=Math.max(0,huntEndsAt-now);$('timeLeft').value=Math.ceil(left/1000);if(left===0)endHunt()}
+  if(gameActive){
+    const seconds=Math.ceil(Math.max(0,huntEndsAt-now)/1000);
+    $('timeLeft').value=seconds;
+    if(seconds!==countdownSecond){
+      countdownSecond=seconds;
+      if(seconds<=10){
+        $('pulseRate').value='Silent';
+        demoSound.speakCountdown(seconds);
+      }
+      if(seconds===0)endHunt();
+    }
+  }
   if(trapped){
     duty=100;$('duty').value=100;
     const left=Math.max(0,trapUntil-now);$('pulseRate').value='Pinned · '+(left/1000).toFixed(1)+' s';
     if(left===0){trapped=false;slowUntil=now+2000;signal.classList.remove('trapped');duty=18;$('duty').value=18;$('pulseRate').value='Slowed · 2.0 s';$('status').textContent='Mine released. Movement is slowed for 2 seconds.'}
   }else if(slowUntil>now){duty=18;$('duty').value=18;$('pulseRate').value='Slowed · '+((slowUntil-now)/1000).toFixed(1)+' s'}
-  else if(slowUntil){slowUntil=0;if(searchActive)duty=Math.round(1+proximity*17);else duty=0;$('duty').value=duty;$('status').textContent='Back to full movement. Keep searching.'}
-  if(searchActive&&!discovered&&!trapped&&proximity>=.12&&now>=nextPulseAt){const period=1400-(proximity-.12)/.88*1050;pulse();nextPulseAt=now+period}
+  else if(slowUntil){slowUntil=0;duty=0;$('duty').value=duty;$('status').textContent='Back to full movement. Keep searching.'}
+  if(searchActive&&!discovered&&!trapped&&proximity>=signalThreshold&&now-lastPulseAt>=cachePulsePeriod(proximity)){
+    pulse();
+    demoSound.cue(proximity>=.76?'treasureNear':proximity>=.48?'treasureWarm':'treasureFar');
+    lastPulseAt=now;
+  }
   const cue = trapped ? 'Mine hit · Pinned ' + Math.ceil((trapUntil-now)/1000) + 's'
     : slowUntil > now ? 'Released · Slowed ' + Math.ceil((slowUntil-now)/1000) + 's'
     : gameActive && discovered ? 'Cache found!' : '';

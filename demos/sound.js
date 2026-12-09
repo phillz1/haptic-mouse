@@ -4,6 +4,21 @@ const demoSound = (() => {
   const Audio = window.AudioContext || window.webkitAudioContext;
   let context, master, noise, thunderReverb, voice, releaseTimer, muted = false;
   let dockHum;
+  const countdown = document.getElementById('countdown-audio');
+  function cancelCountdown() {
+    countdown?.pause();
+  }
+  function speakCountdown(seconds) {
+    if (!countdown || muted || document.hidden || !document.hasFocus()) return;
+    const offset = 10-seconds;
+    if (countdown.paused || Math.abs(countdown.currentTime-offset) > .25) {
+      countdown.currentTime = offset;
+      countdown.volume = .65;
+      countdown.play().catch(() => {});
+    }
+  }
+  window.addEventListener('blur',cancelCountdown);
+  document.addEventListener('visibilitychange',()=>{ if (document.hidden) cancelCountdown(); });
   const lastCue = new Map();
   try { muted = localStorage.getItem('haptic-demo-muted') === '1'; } catch {}
   button.hidden = !Audio;
@@ -34,6 +49,7 @@ const demoSound = (() => {
     muted = !muted;
     try { localStorage.setItem('haptic-demo-muted', muted ? '1' : '0'); } catch {}
     if (muted) {
+      cancelCountdown();
       stop();
       dockFriction(0);
       if (master) master.gain.setTargetAtTime(0,context.currentTime,.008);
@@ -171,6 +187,11 @@ const demoSound = (() => {
     wall:[['noise',870,320,.055,.19],['sine',175,75,.085,.20]],
     zap:[['sawtooth',410,55,.17,.12],['noise',3300,450,.20,.31]],
     freeze:[['sine',1840,1630,.19,.09],['triangle',980,820,.24,.07,.03]],
+    treasureFar:[['sine',440,440,.075,.19]],
+    treasureWarm:[['sine',660,660,.075,.23]],
+    treasureNear:[['triangle',990,990,.075,.27]],
+    treasureExplosion:[['noise',4200,650,.07,.65],['sine',160,43,.85,.74,.008],
+      ['triangle',205,68,.55,.29,.015],['noise',870,95,1.1,.53,.025]],
     countdown:[['triangle',420,760,.12,.13]],
     shutterCleared:[['noise',1300,360,.09,.22],['sine',600,810,.15,.12]],
     timeout:[['triangle',260,115,.17,.14]],
@@ -182,7 +203,7 @@ const demoSound = (() => {
     const now = context.currentTime;
     if (now-(lastCue.get(name) ?? -1)<.034) return;
     lastCue.set(name,now);
-    const reverb = name === 'LightningStrike' ? (thunderReverb ||= createThunderReverb()) : null;
+    const reverb = (name === 'LightningStrike' || name === 'treasureExplosion') ? (thunderReverb ||= createThunderReverb()) : null;
     const onset = reverb ? context.currentTime : now;
     for (const [type,start,end,duration,level,delay=0] of impacts[name]) {
       const hit = createVoice(type,start,1,reverb);
@@ -193,6 +214,9 @@ const demoSound = (() => {
       if (name === 'shiftWhistle') {
         hit.gain.linearRampToValueAtTime(level,at+.09);
         hit.gain.setValueAtTime(level*.85,at+duration*.75);
+      } else if (name === 'treasureExplosion' && duration > .1) {
+        hit.gain.linearRampToValueAtTime(level,at+.012);
+        hit.gain.exponentialRampToValueAtTime(level*.38,at+duration*.4);
       } else {
         hit.gain.linearRampToValueAtTime(level,at+.004);
       }
@@ -200,5 +224,5 @@ const demoSound = (() => {
       hit.source.stop(at+duration+.005);
     }
   }
-  return {cue,motion,stop,dockFriction};
+  return {cue,motion,stop,dockFriction,speakCountdown};
 })();
