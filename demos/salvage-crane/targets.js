@@ -5,7 +5,7 @@ const target = byId('target');
 const yard = byId('yard');
 const warmupHits = 5;
 const blockHits = 15;
-const fixedDuty = 15;
+const fixedDuty = 20;
 let order, blocks, hits, lastHit, interruptedLink;
 let phase = 'ready';
 let anchoring = false;
@@ -20,7 +20,7 @@ function updateProgress() {
   const count = practice ? hits : blocks[key].times.length;
   byId('progress').textContent = practice ? count + ' / 5 practice hits' : count + ' / 15 hits';
   byId('cue').textContent = anchoring ? 'Click to resume timing' :
-    practice ? 'Practice · friction off' : key === 'on' ? 'Fixed friction · 15%' : 'Friction off';
+    practice ? 'Practice · friction off' : key === 'on' ? 'Fixed friction · ' + fixedDuty + '%' : 'Friction off';
 }
 
 function checkLink() {
@@ -51,7 +51,7 @@ function start() {
     byId('results').hidden = true;
   }
   phase = 'running';
-  target.classList.toggle('right', (hits - Number(anchoring)) % 2 === 1);
+  target.classList.toggle('lower', (hits - Number(anchoring)) % 2 === 1);
   byId('gate').hidden = true;
   target.hidden = false;
   updateProgress();
@@ -100,7 +100,7 @@ yard.onpointerdown = event => {
   lastHit = event.timeStamp;
   craneFeedback.drive(0);
   if (hits === warmupHits + 2 * blockHits) return finish();
-  target.classList.toggle('right', hits % 2 === 1);
+  target.classList.toggle('lower', hits % 2 === 1);
   updateProgress();
   checkLink();
 };

@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Target comparison | Salvage Crane</title>
 <link rel="stylesheet" href="style.css">
-<main>
+<main class="target-demo">
 <nav><a id="home" href="/">All demos</a><a href="index.html">Salvage Crane</a><span id="linkState">Hardware feedback offline</span></nav>
 <header><h1>Target comparison</h1></header>
-<p>Click the lit target as quickly and accurately as you can. Each hit lights the opposite target.</p>
+<p>Click the lit target as quickly and accurately as you can. Each hit switches between the upper and lower positions.</p>
 <section id="yard" class="target-yard" aria-label="Alternating targets">
   <div id="target" hidden></div>
   <div id="gate"><div class="card">
@@ -16,7 +16,7 @@
     <table id="results" hidden><caption>Average time between correct clicks</caption>
       <thead><tr><th>Requested friction</th><th>Mean</th><th>Hits</th><th>Misses</th></tr></thead>
       <tbody><tr><th>Off</th><td id="offMean"></td><td id="offHits"></td><td id="offMisses"></td></tr>
-      <tr><th>Fixed · 15%</th><td id="onMean"></td><td id="onHits"></td><td id="onMisses"></td></tr></tbody>
+      <tr><th>Fixed · 20%</th><td id="onMean"></td><td id="onHits"></td><td id="onMisses"></td></tr></tbody>
     </table>
     <button id="start">Start comparison</button>
   </div></div>

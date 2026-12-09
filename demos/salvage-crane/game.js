@@ -25,8 +25,8 @@ for (const [index, shift] of levels.entries()) {
 }
 const levelPicker = byId('level');
 let level = levels[levelPicker.selectedIndex];
-const heavyDuty = 12;
-const peakDuty = 15;
+const heavyDuty = 20;
+const peakDuty = 20;
 const pods = new Set();
 let mode = 'ready';
 let spawned, sorted, resolved, score, overshoots, elapsed, lastFrame, deliveryMs;

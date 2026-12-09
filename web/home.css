@@ -54,6 +54,11 @@ a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible 
 .memory-art { background:radial-gradient(circle at 24% 50%,#f5d86f 0 5%,#f5d86f22 6% 13%,transparent 14%),radial-gradient(circle at 50% 50%,#91d5b4 0 5%,#91d5b422 6% 13%,transparent 14%),radial-gradient(circle at 76% 50%,#a4b9f5 0 5%,#a4b9f522 6% 13%,transparent 14%),#202d2b }
 .tug-art { background:linear-gradient(90deg,#533d37,#253b39); position:relative }
 .tug-art::after { content:''; position:absolute; left:12%; right:12%; top:50%; border-top:5px dashed #dfc884; transform:rotate(-4deg) }
+.targets-art { display:grid; place-items:center; background:radial-gradient(ellipse,#39584a,#192b25 72%) }
+.targets-preview { position:relative; height:84%; aspect-ratio:.7; border:1px solid #8aab95; border-radius:7px; background:radial-gradient(#587266 1px,transparent 1px) 0 0/10px 10px,#23332f }
+.targets-preview::before,.targets-preview::after { content:''; position:absolute; left:50%; width:23%; aspect-ratio:1; transform:translate(-50%,-50%); border:2px solid #f4ffd0; border-radius:3px }
+.targets-preview::before { top:24%; background:#d7f575; box-shadow:0 0 14px #d7f5755c }
+.targets-preview::after { top:76%; opacity:.42 }
 .sticky-art { background:radial-gradient(circle at 28% 55%,#a6cd6b 0 10%,#a6cd6b22 11% 20%,transparent 21%),radial-gradient(circle at 72% 45%,#d0a8e8 0 14%,#d0a8e822 15% 24%,transparent 25%),#1b2b2a }
 .explorer-art { background:repeating-radial-gradient(ellipse at 55% 45%,transparent 0 12px,#d7c77a88 13px 15px,transparent 16px 26px),linear-gradient(135deg,#22635d,#b09e63 55%,#d9835e) }
 #multiplayer-setup { margin:38px 0 60px; border-block:1px solid var(--line); scroll-margin-top:20px }

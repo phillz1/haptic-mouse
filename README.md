@@ -53,17 +53,17 @@ Open `demos/salvage-crane/index.html` directly for laptop play, or choose
 **Connect mouse** opens the existing port controls on the Friction Pad.
 Choose a level and friction profile before starting. The three shifts have
 10, 15, and 20 pods on progressively faster belts. Striped heavy pods add
-12 percentage points of magnet duty while carried with friction enabled.
+20 percentage points of magnet duty while carried with friction enabled.
 Drag each pod to its matching dock. A delivery earns 100 points, doubled inside the central bullseye.
-The center ramp reaches a provisional 15% magnet duty at the bullseye.
-Fixed adds 15% anywhere inside the matching dock, and Off disables both
+The center ramp reaches a provisional 20% magnet duty at the bullseye.
+Fixed adds 20% anywhere inside the matching dock, and Off disables both
 actuators. The shift reports average time from grabbing a pod to releasing it
 in the correct dock, alongside the number sorted and the score.
 
 Choose **Compare friction on fixed targets** for a click-to-click timing run.
-After five unscored practice hits, click back and forth between the same two
-positions for two randomly ordered blocks of 15 correct hits. One block uses
-zero drive, the other requests 15% duty only inside the active target.
+After five unscored practice hits, alternate between the upper and lower
+targets for two randomly ordered blocks of 15 correct hits. One block uses
+zero drive, the other requests 20% duty only inside the active target.
 The results show mean milliseconds and misses for each block. A missed click
 keeps the timer running. An offline run displays timings for practice.
 
