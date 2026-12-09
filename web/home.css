@@ -48,7 +48,6 @@ a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible 
 .treasure-map-art { background:repeating-radial-gradient(ellipse at 20% 12%,transparent 0 15px,#f2e5a644 16px 17px,transparent 18px 28px),radial-gradient(ellipse at 28% 6%,#a9ac70 12%,#647f53 55%,#decd9a 56% 58%,#507f83 59%) }
 .treasure-map-art::after { content:'×'; position:absolute; top:18%; left:38%; color:#803c29; font:bold 48px/1 Georgia,serif }
 .pinball-launcher-art { background:radial-gradient(circle at 33% 52%,#fff5be,#f9bc43 6%,#a05d2a 7%,transparent 7.6%),radial-gradient(circle at 68% 30%,#fff5be,#f9bc43 5%,#a05d2a 6%,transparent 6.6%),radial-gradient(circle at 55% 76%,#ffab8c,#d84845 4%,transparent 5%),repeating-linear-gradient(105deg,#312537 0 40px,#50405b 41px 42px) }
-.duel-art { display:grid; place-items:center; color:#ffe4a4; font:4rem Georgia,serif; background:radial-gradient(circle,#42404b,#1b2833 54%,#826a48 55%,#18262e 56%) }
 .material-art { background:linear-gradient(110deg,#72634f 0 25%,#bd9d82 25% 50%,#53664c 50% 75%,#7b705e 75%); position:relative }
 .material-art::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(0deg,#fff2 0 1px,transparent 1px 7px); opacity:.55 }
 .memory-art { background:radial-gradient(circle at 24% 50%,#f5d86f 0 5%,#f5d86f22 6% 13%,transparent 14%),radial-gradient(circle at 50% 50%,#91d5b4 0 5%,#91d5b422 6% 13%,transparent 14%),radial-gradient(circle at 76% 50%,#a4b9f5 0 5%,#a4b9f522 6% 13%,transparent 14%),#202d2b }
