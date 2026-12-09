@@ -36,12 +36,13 @@ const brushes = ['terrain-dot', 'terrain-dot-2'].map((id, i) => {
   return {
     i, row, labels, dot: byId(id), ready:false, duty:0, buzz:0, lastPulse:-Infinity,
     output:Promise.resolve(), outputEpoch:0, cueInFlight:false, hoverY:null,
-    cursorTarget:null, cursorPosition:null, engaged:false, previous:null, lastStroke:-Infinity, jellyArmed:false,
+    cursorTarget:null, cursorPosition:null, engaged:false, previous:null, mudStart:null, cuttingMud:false, lastStroke:-Infinity, jellyArmed:false,
     stoneContacts:new Set(), fieldContact:null, nextCrack:Infinity, secondCrack:Infinity,
     nextStrike:Infinity, lastDischarge:-Infinity, largeDischarge:false,
   };
 });
 const primary = brushes[0];
+const strokeIdleMs = 110, mudDuty = 22;
 let coil, hoverPointer = null, touchingCursors = false, lastBump = -Infinity;
 const canLockCursor=typeof main.requestPointerLock==='function';
 let lockPending=false, lockStart=null, lockFailed=false, captureActive=false;
@@ -179,7 +180,8 @@ function resize() {
 function resetStroke(brush) {
   brush.fieldContact=null; setBuzz(brush,0);
   resetDischarges(brush);
-  brush.previous=null; brush.lastStroke=-Infinity; brush.jellyArmed=false; setDuty(brush,0);
+  brush.previous=null; brush.mudStart=null; brush.lastStroke=-Infinity; brush.cuttingMud=false;
+  brush.jellyArmed=false; setDuty(brush,0);
   brush.stoneContacts.clear();
 }
 function resetStrokes() {
@@ -235,17 +237,23 @@ function rubStones(brush,x,y,dx,dy) {
   return contacts;
 }
 
-function grooveDepth(x,y,now) {
-  // Sample the leading edge of the brush so a fresh stroke doesn't immediately
-  // count the groove it is cutting as a pre-existing track.
-  let depth=0;
+function furrowWidth(left) { return 13*left+1; }
+
+function inFurrow(x,y,now) {
   for(let i=marks.length-1;i>=0;i--) {
     const m=marks[i];
-    if(m.kind!==2 || Math.abs(x-m.x)>14 || Math.abs(y-m.y)>14) continue;
-    const overlap=1-Math.hypot(x-m.x,y-m.y)/14;
-    depth=Math.max(depth,overlap*(1-(now-m.born)/m.life));
+    if(m.kind!==2 || now-m.born>=m.life) continue;
+    const left=1-(now-m.born)/m.life;
+    // Include the raised edges drawn on either side of the central groove.
+    const radius=Math.max(furrowWidth(left)*.5,6*left+(3*left+.3)*.5);
+    const offsetX=x-m.x, offsetY=y-m.y;
+    if(Math.abs(offsetX)>Math.abs(m.dx)+radius || Math.abs(offsetY)>Math.abs(m.dy)+radius) continue;
+    const along=(offsetX*m.dx+offsetY*m.dy)/(m.dx*m.dx+m.dy*m.dy);
+    const segmentOffset=clamp(along,-1,0);
+    const gapX=offsetX-segmentOffset*m.dx, gapY=offsetY-segmentOffset*m.dy;
+    if(gapX*gapX+gapY*gapY<=radius*radius) return true;
   }
-  return depth;
+  return false;
 }
 
 function stretch(x,y,dx,dy) {
@@ -275,9 +283,18 @@ function stroke(brush,x,y,dx,dy,now) {
       break;
     case 1: drag=clamp(4+hits*2,4,8); break;
     case 2: {
-      const depth=grooveDepth(x+dx/len*14,y+dy/len*14,now);
-      drag=depth>.27 ? 10-depth*3 : 14+4*noise(x/75,local/75);
-      mark(2,x,y,dx,dy,now);
+      let following=inFurrow(x,y,now);
+      // While cutting continuously, look past the cap of the fresh cut.
+      if(following && (brush.cuttingMud || brush.mudStart)) {
+        following=inFurrow(x+8*dx/len,y+8*dy/len,now);
+      }
+      brush.cuttingMud=!following;
+      // Keep the resting load until the pointer has cleared the rounded
+      // footprint where it stopped. Then a confirmed retrace can release it.
+      if(brush.mudStart && Math.hypot(x-brush.mudStart.x,y-brush.mudStart.y)>=8)
+        brush.mudStart=null;
+      drag=following && !brush.mudStart ? 0 : mudDuty;
+      if(!following) mark(2,x,y,dx,dy,now);
       break;
     }
     case 3: {
@@ -292,7 +309,7 @@ function stroke(brush,x,y,dx,dy,now) {
     }
     case 4: {
       const phase=ribCoordinate(x,local);
-      drag=3+9*ribHeight(phase);
+      drag=3+27*ribHeight(phase);
       if(Math.floor(phase)!==Math.floor(ribCoordinate(x-dx,local-dy))) {
         flexes.push({crest:Math.round(phase),y:local,born:now}); pulse(brush,'Rib');
       }
@@ -308,6 +325,7 @@ function stroke(brush,x,y,dx,dy,now) {
       break;
     }
   }
+  if(kind!==2) { brush.cuttingMud=false; brush.mudStart=null; }
   if(kind!==5) brush.jellyArmed=false;
   return drag;
 }
@@ -342,6 +360,8 @@ function samplePointer(brush,x,screenY,now) {
   }
   const dx=x-brush.previous.x,dy=y-brush.previous.y,len=Math.hypot(dx,dy);
   if(len<.2) return;
+  if(now-brush.lastStroke>strokeIdleMs)
+    brush.mudStart=terrainAt(brush.previous.y)===2 ? brush.previous : null;
   const steps=Math.ceil(len/8);
   let drag=0;
   for(let i=1;i<=steps;i++) {
@@ -349,7 +369,10 @@ function samplePointer(brush,x,screenY,now) {
   }
   brush.previous={x,y,dx,dy,scroll:window.scrollY};
   if(!brush.fieldContact) {
+    const wasReleased=brush.duty===0;
     setDuty(brush,drag);
+    if(kind===2 && brush.ready && wasReleased!==(brush.duty===0))
+      sendTerrain(brush,'drive/'+brush.duty+'/'+brush.buzz);
     const speed=len/Math.max(8,Math.min(50,now-brush.lastStroke));
     if(!fieldSound) demoSound.motion(surfaceNames[kind],Math.min(1,speed*.65)*(.65+Math.min(1,drag/15)*.35));
   }
@@ -657,7 +680,7 @@ function drawMarks(now) {
     } else {
       const len=Math.hypot(m.dx,m.dy);
       const nx=-m.dy/len*6*left,ny=m.dx/len*6*left;
-      line(ax,ay,m.x,m.y,'#56392d',13*left+1);
+      line(ax,ay,m.x,m.y,'#56392d',furrowWidth(left));
       line(ax+nx,ay+ny,m.x+nx,m.y+ny,'#bd8966',3*left+.3);
       line(ax-nx,ay-ny,m.x-nx,m.y-ny,'#76503e',3*left+.3);
       line(ax,ay,m.x,m.y,'#402c27',5*left+.3);
@@ -842,9 +865,18 @@ function draw(now) {
   const current=terrainAt(scrollTop+h*.5);
   [...nav.children].forEach((a,i)=>a.setAttribute('aria-current',String(i===current)));
   for(const brush of active) {
-    if(now-brush.lastStroke>110 && (brush.jellyArmed || (brush.duty && !brush.fieldContact))) {
+    if(now-brush.lastStroke>strokeIdleMs) {
       if(brush.jellyArmed) pulse(brush,'Rebound');
-      brush.jellyArmed=false; setDuty(brush,0);
+      brush.jellyArmed=false;
+      brush.cuttingMud=false;
+      if(!brush.fieldContact) {
+        const restingOnMud=brush.hoverY!==null && terrainAt(scrollTop+brush.hoverY)===2;
+        const idleDuty=restingOnMud ? mudDuty : 0;
+        if(brush.duty!==idleDuty) {
+          setDuty(brush,idleDuty);
+          if(restingOnMud && brush.ready) sendTerrain(brush,'drive/'+idleDuty+'/0');
+        }
+      }
     }
     if(now-brush.lastPulse>150) brush.labels.pulse.classList.remove('flash');
     if(brush.hoverY===null) brush.labels.material.value=surfaceNames[current];
@@ -874,7 +906,7 @@ function draw(now) {
   }
   ctx.restore();
   if(last===electricFieldIndex || dotMoving || rolling || marks.length || particles.length || flexes.length || jelly.awake ||
-      active.some(brush=>brush.duty || brush.jellyArmed || now-brush.lastPulse<180)) drawSoon();
+      active.some(brush=>now-brush.lastStroke<=strokeIdleMs || now-brush.lastPulse<180)) drawSoon();
 }
 resize();
 showMode();

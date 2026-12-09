@@ -78,9 +78,12 @@ Sampler** from the demo picker for USB feedback. Scroll freely between seven
 full-screen materials, then move the pointer to disturb the surface. Scroll
 halfway between sections to explore a seam. **Feedback** shows the terrain,
 requested magnet duty, and most recent vibration cue, even without hardware.
-The first six materials span 0–18% duty and release the magnet when the pointer
-stops. Stones, knots, ribs, and stretched jelly can trigger a short vibration
-pulse. The electric field starts at 25% vibration and 15% magnetic duty at entry.
+The first six materials span 0–30% duty. Mud holds at 22% when the pointer
+stops and as it moves into fresh mud. Retracing a visible furrow releases the
+magnet after the first 8 pixels of travel from rest. The other five materials
+release the magnet when the pointer stops.
+Stones, knots, ribs, and stretched jelly can trigger a short vibration pulse.
+The electric field starts at 25% vibration and 15% magnetic duty at entry.
 It reaches 90% vibration and 40% magnetic duty at the coil center and holds while
 the pointer stays in the field. Tune these provisional levels on the assembled mouse.
 
