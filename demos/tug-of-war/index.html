@@ -40,13 +40,25 @@
     .connection{color:#b7aaa2;font-size:.85rem;display:grid;gap:4px}
     .connection span{display:block}
     @media(max-width:700px){body{padding:16px}.arena{height:42vh;min-height:250px}.readout{grid-template-columns:repeat(2,minmax(0,1fr))}.person{font-size:2.8rem}.side{top:14px}.setup{align-items:flex-start}}
+    body{padding:12px clamp(12px,2vw,32px)}
+    header,main{max-width:none}
+    h1{font-size:clamp(1.6rem,3vw,2.6rem);margin:6px 0}
+    .lede{max-width:none;margin:4px 0 10px}
+    .setup{padding:6px 12px;margin-bottom:6px}.setup p{margin:0}
+    .arena{margin-top:8px;height:max(54dvh,calc(100dvh - 315px));min-height:280px}
+    .arena.captured{cursor:none}
+    .person{top:58%;line-height:1;translate:0 -65%;z-index:2;font-size:clamp(3rem,6vw,6rem)}
+    .person.left{left:6%}.person.right{right:6%}
+    .effort{position:absolute;bottom:calc(100% + 10px);left:0;right:0;height:10px;overflow:hidden;background:#171819;border:1px solid currentColor;border-radius:8px}
+    .effort i{display:block;height:100%;background:currentColor;transform-origin:left;transform:scaleX(var(--effort,0));transition:transform .09s linear}
+    .readout{grid-template-columns:repeat(auto-fit,minmax(125px,1fr));margin-top:8px}
   </style>
 </head>
 <body>
   <header>
-    <nav><a href="/">← All demos</a><span>Tug of War · 2 players</span></nav>
+    <nav><a href="/">← All demos</a><button class="button" id="sound" type="button">Mute sound</button></nav>
     <h1>Tug of war</h1>
-    <p class="lede">Pair two mice and two haptic mice in <a href="/#multiplayer-setup">Multiplayer Setup</a>. Player 1 sweeps left; Player 2 sweeps right. Sweep the other way to reset your hand. Each pull tugs the shared rope and both devices feel the rising tension.</p>
+    <p class="lede">Pair two mice and two haptic mice in <a href="/#multiplayer-setup">Multiplayer Setup</a>. Player 1 sweeps left; Player 2 sweeps right. Sweep the other way to reset your hand. Click the arena to play. Esc releases the cursor and pauses the match.</p>
   </header>
   <main>
     <section class="setup" aria-label="Player setup">
@@ -57,7 +69,7 @@
     <div class="arena" id="arena" aria-label="Shared tug of war rope">
       <div class="skyline"></div>
       <span class="side left">Player 1</span><span class="side right">Player 2</span>
-      <span class="person left" aria-hidden="true">🧑‍🚀</span><span class="person right" aria-hidden="true">👾</span>
+      <span class="person left" aria-hidden="true"><span class="effort"><i id="effort1"></i></span>🧑‍🚀</span><span class="person right" aria-hidden="true"><span class="effort"><i id="effort2"></i></span>👾</span>
       <div class="rope"></div><div class="flag" id="flag"></div><div class="zones"></div>
       <span class="zone-label a">Player 1 wins this side</span><span class="zone-label b">Player 2 wins this side</span>
     </div>
@@ -72,9 +84,13 @@
     <p class="status" id="status" role="status">Assign two mice and connect two boards, then start a match.</p>
     <p class="connection" id="connection" aria-live="polite"></p>
   </main>
+  <script src="../sound.js"></script>
   <script>
     const $=id=>document.getElementById(id);
-    const MAX_DUTY=18, MATCH_SECONDS=30;
+    const MIN_DUTY=20, MAX_DUTY=40, MATCH_SECONDS=30;
+    const effort=[0,0], effortAt=[-Infinity,-Infinity];
+    const locked=()=>document.pointerLockElement===$('arena');
+    let paused=false, captureEpoch=0;
     const boards=[null,null];
     let playing=false, starting=false, tug=0, seconds=MATCH_SECONDS, pulls=[0,0], inPull=[false,false];
     let duties=[0,0], lastTap=[0,0], activeMice=[null,null], inputBusy=false, setupBusy=false;
@@ -86,21 +102,27 @@
       return response.json();
     }
     function paint(){
-      const offset=Math.max(-100,Math.min(100,tug)),pos=50-offset*.42;
+      const offset=Math.max(-100,Math.min(100,tug)),pos=50-offset*.5;
       $('flag').style.left=(12+pos*.76)+'%';
-      $('tension').value=Math.round(Math.abs(offset));
       $('pulls1').value=pulls[0];$('pulls2').value=pulls[1];$('time').value=seconds;
-      const strain=playing?Math.min(MAX_DUTY,Math.round(1+Math.abs(offset)*.17)):0;
+      const now=performance.now();
+      // Hold each peak for one output interval so the boards receive a quick pull.
+      const strength=effort.map((value,i)=>playing?value*Math.exp(-Math.max(0,now-effortAt[i]-50)/180):0);
+      strength.forEach((value,i)=>$('effort'+(i+1)).style.setProperty('--effort',value));
+      const tension=Math.max(Math.abs(offset)/100,...strength);
+      demoSound.ropeTension(Math.max(...strength),tension);
+      $('tension').value=playing?Math.round(tension*100):0;
+      const strain=playing?Math.round(MIN_DUTY+(MAX_DUTY-MIN_DUTY)*tension):0;
       duties=[strain,strain];$('duty1').value=strain;$('duty2').value=strain;
       $('arena').classList.toggle('p1-leading',offset>12);
       $('arena').classList.toggle('p2-leading',offset< -12);
     }
     function releaseBoards(){
-      for(let player=0;player<2;player++)post(playerPath('drive/0/0',player)).catch(()=>{});
+      for(let player=0;player<2;player++)post(playerPath('terrain/drive/0/0',player)).catch(()=>{});
     }
     function endMatch(winner,message){
       if(!playing)return;
-      playing=false;duties=[0,0];releaseBoards();paint();
+      playing=false;paused=false;if(locked())document.exitPointerLock();duties=[0,0];releaseBoards();paint();
       if(message)$('status').textContent=message;
       else if(winner===0){$('status').textContent='Player 1 pulled the flag across the line!';post(playerPath('click',0)).catch(()=>{})}
       else if(winner===1){$('status').textContent='Player 2 pulled the flag across the line!';post(playerPath('click',1)).catch(()=>{})}
@@ -127,35 +149,38 @@
     }
     async function begin(){
       if(playing||starting)return;
+      const epoch=captureEpoch;
       starting=true;
       $('start').disabled=true;
       try{
         const [input,b1,b2]=await Promise.all([
           post('/players/input/reset'),post(playerPath('status',0)),post(playerPath('status',1))
         ]);
+        if(!locked()||epoch!==captureEpoch)return;
         if(input.status!=='ready'||!input.players.every(Boolean)||!b1.ready||!b2.ready){
           $('status').textContent='Set up two mice and connect both haptic mice before starting.';
           return;
         }
         activeMice=input.players.slice();boards[0]=b1;boards[1]=b2;
-        tug=0;seconds=MATCH_SECONDS;pulls=[0,0];inPull=[false,false];lastTap=[0,0];playing=true;
+        if(!paused){tug=0;seconds=MATCH_SECONDS;pulls=[0,0]}
+        inPull=[false,false];lastTap=[0,0];effort.fill(0);paused=false;playing=true;
         $('start').textContent='Match in progress';$('status').textContent='Pull outward to move the flag to your side. Sweep back to reset.';paint();
       }catch(error){$('status').textContent='Could not start: '+error.message}
-      finally{starting=false;if(!playing)verifySetup()}
+      finally{starting=false;if(!playing){if(locked())document.exitPointerLock();verifySetup()}}
     }
     function handleMotion(player,delta){
       if(!delta||!playing)return;
       const dx=delta[0]||0, towardSide=player===0?-dx:dx, sign=player===0?1:-1;
       if(towardSide < -2){inPull[player]=false;return}
       if(towardSide<=0)return;
-      tug=Math.max(-100,Math.min(100,tug+sign*Math.min(7,towardSide*.035)));
+      effort[player]=Math.min(1,towardSide/32);
+      effortAt[player]=performance.now();
+      tug+=sign*Math.min(14,towardSide*.07);
       if(towardSide>=4&&!inPull[player]){
         inPull[player]=true;pulls[player]++;const now=performance.now();
         if(now-lastTap[player]>220){lastTap[player]=now;post(playerPath('click',player)).catch(()=>{})}
       }
-      paint();
-      if(tug>=100)endMatch(0);
-      else if(tug<=-100)endMatch(1);
+
     }
     async function pollMice(){
       if(inputBusy||document.hidden)return;
@@ -165,7 +190,10 @@
         if(playing){
           if(input.status!=='ready'||!input.players.every(Boolean)||input.players.some((id,i)=>id!==activeMice[i])){
             endMatch(null,'Mouse input changed or disconnected. Recheck Multiplayer Setup.');
-          }else if(input.fresh){input.motion.forEach((delta,player)=>handleMotion(player,delta))}
+          }else if(input.fresh&&locked()){
+            input.motion.forEach((delta,player)=>handleMotion(player,delta));
+            if(Math.abs(tug)>=100)endMatch(tug>0?0:1);
+          }
         }
       }catch(error){if(playing)endMatch(null,'Mouse input lost: '+error.message)}
       finally{inputBusy=false}
@@ -173,18 +201,39 @@
     let controlBusy=false;
     async function sendTension(){
       if(!playing||controlBusy||document.hidden)return;
+      paint();
       controlBusy=true;
       try{
-        const requests=await Promise.all([0,1].map(player=>post(playerPath('drive/'+duties[player]+'/0',player))));
+        const requests=await Promise.all([0,1].map(player=>post(playerPath('terrain/drive/'+duties[player]+'/0',player))));
         requests.forEach((state,player)=>{boards[player]=state});
         if(requests.some(state=>!state.ready))endMatch(null,'A haptic mouse disconnected. Reconnect both devices to continue.');
       }catch(error){if(playing)endMatch(null,'Haptic connection lost: '+error.message)}
       finally{controlBusy=false}
     }
-    $('start').addEventListener('click',begin);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)endMatch(null,'Match stopped when the page lost focus.');else verifySetup()});
-    window.addEventListener('blur',()=>{if(playing)endMatch(null,'Match stopped when the page lost focus.')});
-    window.addEventListener('pagehide',releaseBoards);
+    async function capture(){
+      if($('start').disabled||locked()||starting)return;
+      try{await $('arena').requestPointerLock()}
+      catch{$('status').textContent='Mouse capture is unavailable. Click the arena to retry.'}
+    }
+    function pause(){
+      captureEpoch++;
+      if(playing){
+        playing=false;paused=true;releaseBoards();paint();
+        $('start').disabled=false;$('start').textContent='Resume match';
+        $('status').textContent='Paused. Click the arena to resume.';
+      }
+      if(locked())document.exitPointerLock();
+    }
+    $('start').addEventListener('click',capture);
+    $('arena').addEventListener('click',capture);
+    document.addEventListener('pointerlockchange',()=>{
+      $('arena').classList.toggle('captured',locked());
+      if(locked())begin();else pause();
+    });
+    document.addEventListener('pointerlockerror',()=>{$('status').textContent='Click the arena to retry mouse capture.'});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else verifySetup()});
+    window.addEventListener('blur',pause);
+    window.addEventListener('pagehide',pause);
     setInterval(()=>{if(playing){seconds--;paint();if(seconds<=0)endMatch(tug>0?0:tug<0?1:null)}},1000);
     setInterval(pollMice,28);setInterval(sendTension,50);setInterval(verifySetup,800);
     paint();verifySetup();

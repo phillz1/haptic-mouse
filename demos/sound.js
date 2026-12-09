@@ -3,7 +3,7 @@ const demoSound = (() => {
   const button = document.getElementById('sound');
   const Audio = window.AudioContext || window.webkitAudioContext;
   let context, master, noise, thunderReverb, voice, releaseTimer, muted = false;
-  let dockHum;
+  let dockHum, rope;
   const countdown = document.getElementById('countdown-audio');
   function cancelCountdown() {
     countdown?.pause();
@@ -128,11 +128,36 @@ const demoSound = (() => {
 
   function stop() {
     clearTimeout(releaseTimer);
+    ropeTension(0);
     if (!voice) return;
     const now = context.currentTime;
     voice.gain.setTargetAtTime(0,now,.012);
     voice.source.stop(now+.07);
     voice = null;
+  }
+  function ropeTension(effort, tension = effort) {
+    if (!context) return;
+    const now = context.currentTime;
+    if (effort < .025 || muted || document.hidden || !document.hasFocus()) {
+      if (rope) {
+        for (const strand of Object.values(rope)) {
+          strand.gain.setTargetAtTime(0, now, .025);
+          strand.source.stop(now + .14);
+        }
+        rope = null;
+      }
+      return;
+    }
+    rope ||= {
+      fibers: createVoice('noise', 310, 2),
+      creak: createVoice('triangle', 66, 1)
+    };
+    // Irregular rises and dips suggest strands catching and slipping under load.
+    const strain = .72 + .17 * Math.sin(now*19) + .11 * Math.sin(now*37);
+    rope.fibers.pitch.setTargetAtTime(290 + 680*tension + 95*strain, now, .045);
+    rope.fibers.gain.setTargetAtTime(.42 * effort * strain, now, .04);
+    rope.creak.pitch.setTargetAtTime(57 + 55*tension + 14*strain, now, .045);
+    rope.creak.gain.setTargetAtTime(.16 * effort * strain, now, .04);
   }
   window.addEventListener('blur',stop);
   window.addEventListener('pagehide',stop);
@@ -232,5 +257,5 @@ const demoSound = (() => {
       hit.source.stop(at+duration+.005);
     }
   }
-  return {cue,motion,stop,dockFriction,speakCountdown};
+  return {cue,motion,stop,dockFriction,speakCountdown,ropeTension};
 })();
