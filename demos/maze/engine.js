@@ -1,6 +1,9 @@
 'use strict';
 const RADIUS = .5;
 const EPS = .00001;
+const MUD_DRAG = 22;
+const MIN_FIELD_BUZZ = 25, MAX_FIELD_BUZZ = 100;
+const REST_DELAY = .1;
 const within = (x, y, [left, top, width, height]) =>
     x >= left && y >= top && x < left + width && y < top + height;
 const near = (p, [x, y], distance = .83) => Math.hypot(p.x - x, p.y - y) <= distance;
@@ -117,7 +120,10 @@ class Maze {
     const p = this.pucks[player];
     const age = this.time - p.frozenUntil;
     const thaw = age >= 0 && age < THAW_SECONDS ? Math.ceil(9 * (1 - age / THAW_SECONDS)) : 0;
-    return Math.min(24, p.surfaceDrag + thaw);
+    const restingInMud = !this.done && (this.simultaneous || player === this.active) &&
+        this.time >= Math.max(p.frozenUntil, p.blockedUntil) &&
+        this.time - p.lastPush > REST_DELAY && this.terrain(p.x, p.y) === 'mud';
+    return Math.min(24, (restingInMud ? MUD_DRAG : p.surfaceDrag) + thaw);
   }
   get buzz() {
     return this.buzzFor(this.active);
@@ -160,7 +166,10 @@ class Maze {
       const y = clamp(p.y, Math.min(ay,by), Math.max(ay,by));
       clearance = Math.min(clearance, Math.hypot(p.x-x,p.y-y)-RADIUS);
     }
-    return Math.round(60 * (1 - Math.max(0,clearance) / range));
+    if (clearance >= range) return 0;
+    const proximity = 1 - Math.max(0,clearance) / range;
+    // Leave more room for a noticeable rise as the puck drifts toward a rail.
+    return Math.round(MIN_FIELD_BUZZ + (MAX_FIELD_BUZZ - MIN_FIELD_BUZZ) * proximity ** 4);
   }
   terrain(x, y) {
     for (const name of ['frost', 'ice', 'mud'])
@@ -298,7 +307,7 @@ class Maze {
         const key = this.grooveKey(p.x + dx * lead, p.y + dy * lead);
         const fresh = this.time - (this.grooves.get(key)?.at ?? -20) < 8;
         scale = fresh ? 0.84 : 0.58;
-        drag = fresh ? 8 : 15;
+        drag = fresh ? 0 : MUD_DRAG;
         this.grooves.set(this.grooveKey(p.x, p.y), {x: p.x, y: p.y, at: this.time});
       }
       scale *= clamp(.5 + (this.time - p.frozenUntil) / (2 * THAW_SECONDS), .5, 1);
@@ -367,7 +376,7 @@ class Maze {
         p.vx *= Math.exp(-dt * 5);
         p.vy *= Math.exp(-dt * 5);
       }
-      if (this.time - p.lastPush > .1) p.surfaceDrag = 0;
+      if (this.time - p.lastPush > REST_DELAY) p.surfaceDrag = 0;
     }
   }
 }

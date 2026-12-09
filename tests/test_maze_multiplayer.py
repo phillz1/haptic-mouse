@@ -65,7 +65,9 @@ class MultiplayerTests(unittest.TestCase):
             self.assertTrue(post("/maze/status")["ready"])
             self.assertTrue(post("/players/2/status")["ready"])
             post("/players/1/drive/12/5")
-            post("/players/2/drive/0/38")
+            post("/players/2/drive/0/100")
+            self.assertEqual(post("/players/2/drive/0/101"), 400)
+            self.assertEqual(post("/players/2/drive/25/100"), 400)
             post("/players/2/freeze/45")
             post("/maze/zap")
             post("/players/2/click")
@@ -82,7 +84,7 @@ class MultiplayerTests(unittest.TestCase):
                 ("drive", 18, 55), ("drive", 14, 0),
             ])
             self.assertEqual(state.boards[1].link.commands, [
-                ("drive", 0, 38), ("freeze", 45), ("click",), ("stop", 0),
+                ("drive", 0, 100), ("freeze", 45), ("click",), ("stop", 0),
                 ("drive", 40, 90), ("terrain click",), ("stop", 0),
             ])
             second = state.boards[1].link

@@ -394,7 +394,7 @@ function refresh() {
   const requests = players.map((i, j) =>
       (phase === 'playing' && ages[j] < 0 ? el('strength').value : maze.dragFor(i)) + '%');
   const fieldBuzz = players.map(i => phase === 'playing' ? maze.buzzFor(i) : 0);
-  demoSound.motion('Field', Math.max(...fieldBuzz) / 60, true);
+  demoSound.motion('Field', Math.max(...fieldBuzz) / MAX_FIELD_BUZZ, true);
   const perPlayer = values => dual ?
       values.map((value, i) => TRAVELERS[i] + ' ' + value).join(' · ') : values[0];
   el('surface').textContent = perPlayer(surfaces);

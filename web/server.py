@@ -190,7 +190,7 @@ class Demo(BaseHTTPRequestHandler):
             if len(levels) != 2 or not all(v.isascii() and v.isdigit() and len(v) <= 3 for v in levels):
                 return self.send_error(400)
             duty, buzz = map(int, levels)
-            max_duty, max_buzz = (85, 90) if path.startswith("/terrain/") else (24, 60)
+            max_duty, max_buzz = (85, 90) if path.startswith("/terrain/") else (24, 100)
             if duty > max_duty or buzz > max_buzz:
                 return self.send_error(400)
             if board.ready:

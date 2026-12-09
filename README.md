@@ -116,8 +116,11 @@ drag and vibration while frost remains visible on screen.
 Cold Storage, Thaw Line, and Cold Vault have clock pads. Touch a clock to
 start the shutter countdown, then cross the matching clock gate before it closes. Frost
 costs time even while frozen. When time expires the shutter closes. Walk back onto the clock pad to retry.
-Approaching a live rail raises a continuous vibration warning, up to 60%
-of the motor’s configured ceiling. A collision still triggers the stronger three-pulse zap. The earlier, shorter courses' clears unlock replays
+Mud applies 22% drag at rest and when cutting fresh ground. Moving along a
+visible furrow releases the mud drag. The continuous vibration warning starts
+at 25% on entering a live rail’s warning range and rises more sharply near
+the rail, reaching 100% of the motor’s configured ceiling. A collision
+triggers the stronger three-pulse zap. The earlier, shorter courses' clears unlock replays
 on the redesigned courses; each new layout has its own precision records.
 
 #### Play together with two mice
